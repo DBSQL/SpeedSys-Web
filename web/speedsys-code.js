@@ -10,6 +10,9 @@
   'use strict';
   const SET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-$*.:';
   const TEXT = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.-/(),+:&\'#*_@=%[]<>!?"$;';
+  const VLB = ['QDI QD6500', 'QDI QD6580', 'Appian ADI/2', 'Adaptec AIC-25PC10', 'VIA VT83C461', 'VIA VT82C496G',
+    'CMD PCI-0640', 'Dataworld ADD2', 'UMC UM8672F', 'Lion3+', 'OPTi 82C611', 'Promise PDC20230C',
+    'Promise PDC20630', 'Opus VIC', 'Winbond W83759A', 'ATronics 2015PL?', 'SiS 85C407'];
   /* The names in nasm/tokens.txt; tools/tokens.pl puts them here */
   const TOKENS = /* tokens */ (
     'INTEL PENTIUM|INTEL PENTIUM VRT|INTEL PENTIUM MMX|INTEL PENTIUM PRO|INTEL PENTIUM II|' +
@@ -194,6 +197,13 @@
     /* Option ROMs; codes made before 2026-12-28's last build end here */
     r.optionRoms = body.length * 8 - b.p < 4 ? [] : Array.from({ length: b.get(4) }, () => ({
       segment: hex(0xC000 + b.get(7) * 128, 4), kb: b.get(8) / 2, ns: b.opt() }));
+    /* As the program does: the first ROM, if below C800h, is the video BIOS */
+    r.optionRoms.forEach((o, i) => { o.video = !i && parseInt(o.segment, 16) < 0xC800; });
+    /* The VL-bus IDE controller, by its number in nasm/vlb.h. Older codes have only zeros left here */
+    r.vlbIde = null;
+    if (body.length * 8 - b.p >= 5) { const n = b.get(5); if (n) r.vlbIde = VLB[n - 1] || 'unknown (' + n + ')'; }
+    /* The system BIOS, 64 KB at F000h. ns null: not measured, or an older code */
+    r.systemBios = { segment: 'F000', kb: 64, ns: body.length * 8 - b.p >= 5 ? b.opt() : null };
     if (body.length * 8 - b.p > 7) throw new Error('The code is longer than its contents');
     return r;
   }

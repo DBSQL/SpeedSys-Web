@@ -13,7 +13,7 @@
   },
   "routes": [{ "pattern": "dbcc.net", "custom_domain": true }],
   "d1_databases": [
-    { "binding": "DB", "database_name": "speedsys", "database_id": "PUT-THE-ID-FROM-d1-create-HERE" }
+    { "binding": "DB", "database_name": "speedsys", "database_id": "6cfaebfb-fc27-4509-bf30-b1eb3697e44b" }
   ],
   // Per visitor and Cloudflare location, per minute
   "ratelimits": [

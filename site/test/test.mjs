@@ -251,7 +251,8 @@ group('logins', async () => {
   const none = environment(':memory:', 'x', {}); const no = await worker.fetch(new Request('https://dbcc.net/login'), none); ok('without secrets: no logins', (await no.text()).includes('not set up yet'));
 }),
 group('limit', async ({ dos }) => {
-  let last; for (let i = 0; i < 25; i++) last = await dos(c); ok('too many: 429', / 429 /.test(last), last.slice(0, 60));
+  /* 45: a new minute can start in between, and then one of the two still gets more than 20 */
+  let seen = 0; for (let i = 0; i < 45; i++) if (/ 429 /.test(await dos(c))) seen++; ok('too many: 429', seen > 0);
 })]);
 console.log(failed ? `${failed} of ${done} FAILED` : `all ${done} passed`);
 process.exitCode = failed ? 1 : 0;

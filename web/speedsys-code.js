@@ -163,7 +163,10 @@
     const b = new Bits(body), r = {};
     r.format = b.get(4);
     if (r.format !== 1) throw new Error('This page does not know format ' + r.format);
-    r.version = (b.num() / 100).toFixed(2);
+    let v = b.num();                              // 480 is 4.80, 48001 its beta 1
+    r.beta = v >= 10000 ? v % 100 : 0;
+    if (r.beta) v = Math.floor(v / 100);
+    r.version = (v / 100).toFixed(2) + (r.beta ? '\u03b2' + r.beta : '');
     r.windows = !!b.get(1); r.v86 = !!b.get(1);
     r.cpu = { name: b.text(), mhz: b.opt(), cpuid: null, features: null, cyrixDir: null };
     if (b.get(1)) { r.cpu.cpuid = hex(b.get(28), 4); r.cpu.features = hex(b.get(32), 8); }

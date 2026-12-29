@@ -24,9 +24,9 @@ export class Bits {
 /* A machine with everything the real test codes lack: caches in the memory test,
  * a processor with its own L2, all flags, a drive without a meaningful verify,
  * memory modules, and names that try to be HTML */
-export function full(name = '<IMG SRC=X ONERROR="ALERT(1)">', tail = '') {
+export function full(name = '<IMG SRC=X ONERROR="ALERT(1)">', tail = '', version = 480) {
   const b = new Bits(), ramp = n => Array.from({ length: n }, (_, i) => Math.round(255 - i * 255 / (n - 1)));
-  b.put(1, 4).num(480).put(3, 2).text(name).num(450).put(1, 1).put(0x673, 28).put(0x0383FBFF, 32).put(0, 1);
+  b.put(1, 4).num(version).put(3, 2).text(name).num(450).put(1, 1).put(0x673, 28).put(0x0383FBFF, 32).put(0, 1);
   b.num(450).put(1, 1).put(2, 2).put(3, 2).nums(128, 32, 512, 0, 12345, 50000);
   b.text('</TITLE><SCRIPT>ALERT(2)</SCRIPT>').put(0, 1).text('<B>1999</B>').text('&LT;BOARD&GT;').text('"CHIPSET"').text('MS-DOS 7.10' + tail);
   b.nums(12000, 700).put(1, 1).num(0).put(0, 2).nums(20, 0, 900);

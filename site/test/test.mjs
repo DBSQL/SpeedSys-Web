@@ -49,6 +49,10 @@ group('good codes', async ({ site, dos, post }) => {
   let r = await (await post(c)).json(); ok('the same code twice', r.id === id && r.isNew === false, r);
   r = await (await post('https://dbcc.net/#' + c.toLowerCase() + '&fbclid=abc')).json(); ok('the same with an address, small letters and an addition', r.id === id && !r.isNew, r);
   r = await (await post(full())).json(); ok('a new one from the web', r.isNew === true, r);
+  for (const [n, v] of [[480, '4.80'], [48001, '4.80β1'], [48112, '4.81β12']]) {
+    const p = await fetch(site + '/r/' + /\/r\/(\w{8})/.exec(await dos(full('VERSION ' + n, '', n)))[1]), t = await p.text();
+    ok('version ' + v, t.includes('SPEEDSYS ' + v.replace('β', '&#946;') + '&nbsp;') && /charset=utf-8/i.test(p.headers.get('content-type')), t.match(/SPEEDSYS \d[^<]*/));
+  }
 
 }),
 group('bad codes', async ({ dos, post, adm }) => {

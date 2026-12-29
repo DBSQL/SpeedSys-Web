@@ -1,10 +1,11 @@
--- Only the code is kept, and everything else can be read from it again.
+-- Only the code is kept, or for a text report without one the lines that clean() in
+-- public/report.js leaves. Everything else can be read from it again.
 -- cpu and drive are there for the lists.
 CREATE TABLE IF NOT EXISTS results (
   id      TEXT PRIMARY KEY,           -- from the SHA-256 of the code, so the same code is the same result
   code    TEXT NOT NULL,
   created INTEGER NOT NULL,           -- ms since 1970, UTC
-  source  TEXT NOT NULL,              -- 'dos' (W key) or 'web' (Submit button)
+  source  TEXT NOT NULL,              -- 'dos' (W key), 'web' (Submit button) or 'report' (the same, for a text report without a code)
   sends   INTEGER NOT NULL DEFAULT 1, -- how often it was sent
   hidden  INTEGER NOT NULL DEFAULT 0,
   cpu     TEXT NOT NULL,
@@ -21,10 +22,18 @@ CREATE TABLE IF NOT EXISTS results (
 -- People who logged in. No e-mail address, no real name.
 CREATE TABLE IF NOT EXISTS accounts (
   id       TEXT PRIMARY KEY,
-  login    TEXT NOT NULL UNIQUE,      -- 'google:' or 'github:' and their number for the account
+  login    TEXT NOT NULL UNIQUE,      -- 'google:', 'github:', 'microsoft:' or 'apple:' and their number for the account;
+                                      -- 'name:' and name_key for one with a password
   created  INTEGER NOT NULL,
   name     TEXT,                      -- the public name, chosen once
   name_key TEXT UNIQUE
+);
+-- Never the password itself: see keyOf() in public/name.js
+CREATE TABLE IF NOT EXISTS passwords (
+  account  TEXT PRIMARY KEY,          -- accounts.id
+  salt     TEXT NOT NULL,
+  hash     TEXT NOT NULL,             -- SHA-256 of the salt and what the browser made of the password
+  recovery TEXT NOT NULL              -- SHA-256 of the recovery code, which gets a new password once
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token   TEXT PRIMARY KEY,           -- SHA-256 of the cookie, so that a copy of the database lets nobody in

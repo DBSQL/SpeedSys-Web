@@ -1,12 +1,13 @@
 # The website for SPEEDSYS results (dbcc.net)
 
-It takes results from SPEEDSYS in two ways and shows each one on a page that looks
+It takes results from SPEEDSYS in three ways and shows each one on a page that looks
 like SPEEDSYS's screen.
 
 | How | What happens |
 |---|---|
 | `Q`, the QR code | A phone opens `https://dbcc.net/#CODE`. The browser decodes it; the server never sees it. Submit saves it. |
 | `W`, over the network | `GET /?CODE HTTP/1.0`, plain HTTP. The server checks and saves it, and answers 200. |
+| `R`, the text report | From 4.78 or newer. The browser reads the .TXT file and shows it. Submit saves it. See below. |
 
 Opening `/?CODE` with a browser only shows the result, with the Submit button.
 Each saved result has a page at `/r/ID`. The ID comes from the code, so the same
@@ -14,6 +15,19 @@ code sent twice is one result.
 
 After saving, the page asks for a name. `/u/NAME` lists everything sent under it, and
 the start page can look a name up. The first name stays; only the admin page can remove it.
+
+## Text reports
+
+`public/report.js` reads them, in the browser and again on the server.
+
+- With a line `Result code:` near the end, followed by the code in lines of at most 75 characters and
+  an empty line: only the code counts, so the report is the same result as the QR code. If the code is damaged, the report is refused.
+- Without it, nobody can tell if the values were changed. The result is marked so, and the lists say
+  "Report, not verified". There are no graphs, as a report has no values for them.
+
+Of a report without a code only the lines known to `report.js` are saved. Serial numbers (drive, memory, processor),
+the computer's and the user's name, comments and the date never leave the browser. Old browsers send the whole
+file, and the server drops the rest. The layout was checked with reports from 4.78 and 4.80.
 
 ## Names and logins
 
@@ -23,9 +37,16 @@ the start page can look a name up. The first name stays; only the admin page can
 | Without a login, over HTTPS | The name is public, marked "not confirmed". A name that belongs to a login is refused. |
 | Without a login, over plain HTTP | The name is private. Only the admin page shows it, and nobody else can name the result. |
 
-People log in with Google or GitHub, only over HTTPS. The site keeps their number for the
-account, the name chosen here (once), and a SHA-256 of the cookie. No e-mail address, no real name,
-no password. A login lasts 90 days.
+People log in only over HTTPS: with a name and a password, or with Google, Microsoft, Apple or GitHub.
+Of those the site keeps their number for the account, the name chosen here (once), and a SHA-256 of the
+cookie. No e-mail address and no real name. A login lasts 90 days. A password and, say, a
+Google account are two different logins, and can't be joined.
+
+**Passwords.** The browser makes a key from the password with 600,000 rounds of PBKDF2 (`keyOf()` in `public/name.js`,
+which must never change), because a Worker has too little time for that. The server saves a SHA-256 of it with a salt, never
+the password. There is no e-mail address to send a new password to, so everybody gets a
+**recovery code** once; it sets a new password and is replaced each time. Without both, the login is lost: the admin
+page can only delete it, which frees the name. 10 tries a minute for each name and each address, 200 new logins a day.
 
 **Claiming** puts a saved result under one's login:
 
@@ -79,16 +100,16 @@ or in PowerShell without Node.js:
 |---|---|
 | `src/worker.js` | The server: both ways in, checks, limits |
 | `src/plain.js` | The simple pages for old browsers |
-| `src/login.js` | Logins: Google, GitHub, cookies, names of accounts |
+| `src/login.js` | Logins: passwords, Google, Microsoft, Apple, GitHub, cookies, names of accounts |
 | `src/common.js` | What the others share |
 | `src/admin.js` | The page to hide and delete results, remove names, and see IP addresses and browsers |
 | `src/schema.sql` | The database |
-| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs |
+| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs, `report.js` reads text reports, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
 | `local.mjs`, `start.cmd` | Runs it all here, in place of Cloudflare |
 | `wrangler.jsonc` | Cloudflare's settings |
 | `test/codes/` | Real codes from emulated machines |
-| `test/encode.mjs` | Makes codes with everything the real ones lack |
+| `test/encode.mjs` | Makes codes with everything the real ones lack, and a text report |
 
 The decoder is not kept here. **Deploy the site again whenever `nasm/tokens.txt` or the
 format changes, before the new SPEEDSYS is given out**; an older site refuses
@@ -96,8 +117,8 @@ codes with names it doesn't know.
 
 ## Putting it on Cloudflare
 
-Not done yet. Tried in Cloudflare's local runtime (`npx wrangler dev`), over HTTP and HTTPS. It needs
-a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in
+Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `src/schema.sql` got a new table, first the
+`d1 execute` line below again, which leaves the existing tables alone. It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in
 PowerShell, use it for this window, and get wrangler if `node_modules` is missing:
 
     $env:PATH = "$PWD\node;$env:PATH"
@@ -128,7 +149,7 @@ PowerShell, use it for this window, and get wrangler if `node_modules` is missin
 
 ### Logins
 
-Each provider is offered as soon as both its secrets are set. `ID` and `SECRET` are what
+Passwords need no settings. Each provider is offered as soon as all its secrets are set. `ID` and `SECRET` are what
 the provider shows after registering the site.
 
 - **GitHub** (the simpler one): Settings, Developer settings, OAuth Apps, New OAuth App.
@@ -144,7 +165,23 @@ the provider shows after registering the site.
       npx wrangler secret put GOOGLE_ID
       npx wrangler secret put GOOGLE_SECRET
 
-Not tested with the real Google and GitHub, only with stand-ins in the tests.
+- **Microsoft**: in the Entra admin center, App registrations, New registration. Accounts: any Entra ID tenant and
+  personal Microsoft accounts. Platform Web, redirect URI `https://dbcc.net/login/microsoft/done`. Then make a client secret
+  under Certificates & secrets and copy its value. It expires, and then logins stop until there is a new one.
+
+      npx wrangler secret put MICROSOFT_ID
+      npx wrangler secret put MICROSOFT_SECRET
+
+- **Apple**: needs a paid Apple developer membership. Make an App ID with Sign in with Apple, a Services ID with
+  the domain `dbcc.net` and the return URL `https://dbcc.net/login/apple/done`, and a key for Sign in with Apple. `APPLE_ID` is the
+  Services ID, `APPLE_KEY` the whole contents of the .p8 file.
+
+      npx wrangler secret put APPLE_ID
+      npx wrangler secret put APPLE_TEAM
+      npx wrangler secret put APPLE_KEY_ID
+      npx wrangler secret put APPLE_KEY
+
+None was tested with the real providers, only with stand-ins in the tests.
 
 `run_worker_first` in `wrangler.jsonc` must stay on. Without it the Worker does not see
 every request, and it makes all the pages and saves what `W` sends.
@@ -154,7 +191,7 @@ every request, and it makes all the pages and saves what `W` sends.
 - A code must have a valid CRC and decode completely. The CRC only finds damage:
   anyone can make up results, so use the admin page to remove them. **Hide** keeps the code,
   and sending it again does not bring it back. Deleting is only possible after hiding.
-- 2,500 characters a code, 20 results a minute from one address, 500 new ones a day
+- 2,500 characters a code, 64 KB a report, 20 results a minute from one address, 500 new ones a day
   from everybody.
 - The IP address and browser of the first sender are saved with a result (the browser is
   `SPEEDSYS/4.80` for `W`). Only the admin page shows them, and the site says that they are saved.

@@ -8,7 +8,8 @@
  *   GET  /r/ID              a saved result
  *   GET  /u/NAME            everything sent under a name; ?page=1 for older ones
  *   GET  /find?name=        to /u/NAME
- *   POST /show, /save, /name    the forms, with code=, code=, id= and name=
+ *   POST /show, /save, /name    the forms, with code=, code=, id= and name=. /show also takes a file, report=
+ *                           code can be a text report everywhere; see ../public/report.js
  *
  * For the script:
  *   GET  /api/results/ID    {id, code, created, source, name, waiting, owned}
@@ -29,10 +30,13 @@
 import SpeedsysCode from '../../web/speedsys-code.js';
 import { admin } from './admin.js';
 import { Refused, cleanName, go, goodName, secure, visitor } from './common.js';
-import { account, chooseName, forget, inside, login, logins, logout, siteOf } from './login.js';
+import { account, chooseName, forget, inside, login, logins, logout, password, siteOf } from './login.js';
 import * as plain from './plain.js';
+import { clean, codeIn, isReport, parse, textOf } from '../public/report.js';
 
 const MAX_CODE = 2500;      /* characters; real codes have 550 to 800 */
+const MAX_TEXT = 65536;     /* bytes of what is sent; text reports have up to about 15000 */
+const MAX_FORM = 200000;    /* the same in a form, where most characters can take three */
 const PAGE = 100;           /* results in one part of a list */
 const MAX_NEW_A_DAY = 500;  /* new results from everybody together */
 
@@ -75,7 +79,7 @@ async function route(request, env, url) {
       return json(await claim(request, env, me, naming[1], await limitedText(request)));
     }
     if (naming) return json(await setName(request, env, url, naming[1], await limitedText(request)));
-    return json(await save(request, env, await limitedText(request), 'web', await account(request, env, url)));
+    return json(await save(request, env, await limitedText(request, MAX_TEXT), 'web', await account(request, env, url)));
   }
   if (!get) throw new Refused(405, 'This does not work here.');
   if (path === '/' && url.search.length > 1) {
@@ -90,14 +94,14 @@ async function route(request, env, url) {
   }
   const one = /^\/api\/results\/([0-9a-z]{8})$/.exec(path);
   if (one) return json(await byId(env, one[1]));
-  if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length }); }
+  if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length + 1 }); }
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
   if (path === '/') return plain.home();
   if (path === '/find') return go('/u/' + encodeURIComponent((url.searchParams.get('name') || '').trim() || '-'));
   if (path.startsWith('/r/')) {
     const a = await byId(env, path.slice(3));
-    return plain.saved(a, SpeedsysCode.decode(a.code), secure(request, url), await account(request, env, url));
+    return plain.saved(a, decoded(a.code), secure(request, url), await account(request, env, url));
   }
   if (path.startsWith('/u/')) {
     const page = Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0);
@@ -126,7 +130,12 @@ async function own(request, env, url) {
   }
   /* Every browser that can log in sends Origin */
   if (request.headers.get('Origin') !== siteOf(url)) throw new Refused(403, 'Use the buttons on this site.');
-  const me = await account(request, env, url), f = new URLSearchParams(await limitedText(request));
+  const me = await account(request, env, url), body = await limitedText(request), f = new URLSearchParams(body);
+  if (path === '/login/password') try {
+    const a = await password(request, env, url, me, body), res = json({ code: a.code });
+    res.headers.append('Set-Cookie', a.cookie);
+    return res;
+  } catch (e) { if (e instanceof Refused) return json({ error: e.message }, e.status); throw e; }
   if (!me) return go('/login');
   if (path === '/logout') return logout(request, env, url);
   if (path === '/forget') { await forget(env, me.id); return logout(request, env, url); }
@@ -162,10 +171,10 @@ async function claim(request, env, me, id, typed) {
 /* The forms of the simple pages */
 async function submitted(request, env, url, what) {
   fromHere(request, url);
-  const f = new URLSearchParams(await limitedText(request, 3 * MAX_CODE + 500)), code = f.get('code') || '';
+  const type = request.headers.get('Content-Type') || '', file = what === 'show' && /^multipart\/form-data/i.test(type);
+  const f = file ? await upload(request, type) : new URLSearchParams(await limitedText(request, MAX_FORM)), code = f.get('code') || '';
   if (what === 'show') {
-    const c = bare(code);
-    if (!c) throw new Refused(400, 'This is not a SPEEDSYS code.');
+    const c = sent(code);
     return plain.unsaved(c, decoded(c));
   }
   if (what === 'save') return go('/r/' + (await save(request, env, code, 'web', await account(request, env, url))).id);
@@ -182,8 +191,31 @@ function fromHere(request, url) {
   if (from !== url.origin) throw new Refused(403, 'Submit results from this site.');
 }
 
+/* The form with a file. Its bytes are not UTF-8, so the text is made here. */
+async function upload(request, type) {
+  let file = null;
+  const body = await limited(request, MAX_TEXT);
+  try { file = (await new Response(body, { headers: { 'Content-Type': type } }).formData()).get('report'); } catch { /* not a form */ }
+  if (!file || typeof file === 'string' || !file.size) throw new Refused(400, 'Choose a file first.');
+  const text = textOf(new Uint8Array(await file.arrayBuffer()));
+  if (!isReport(text)) throw new Refused(400, 'This is not a text report from SPEEDSYS. Its name ends in .TXT.');
+  return new Map([['code', text]]);
+}
+
+/* What somebody sent: a code, or the lines of a text report that may be kept */
+function sent(text) {
+  if (isReport(text)) try {
+    const code = codeIn(text);
+    if (code === null) return clean(text);
+    text = code;
+  } catch (e) { throw new Refused(400, `${e.message}.`); }
+  const code = bare(text);
+  if (!code) throw new Refused(400, 'This is not a SPEEDSYS code or report.');
+  return code;
+}
+
 function decoded(code) {
-  try { return SpeedsysCode.decode(code); } catch (e) { throw new Refused(400, `${e.message}.`); }
+  try { return isReport(code) ? parse(code) : SpeedsysCode.decode(code); } catch (e) { throw new Refused(400, `${e.message}.`); }
 }
 
 async function byId(env, id) {
@@ -203,9 +235,8 @@ function bare(text) {
 
 async function save(request, env, text, source, me = null) {
   if (!(await env.SAVE_LIMIT.limit({ key: visitor(request) })).success) throw new Refused(429, 'Too many results at once. Wait a minute.');
-  const code = bare(text);
-  if (!code) throw new Refused(400, 'This is not a SPEEDSYS code.');
-  const r = decoded(code);
+  const code = sent(text), r = decoded(code);
+  if (r.unverified) source = 'report';
 
   const id = await idOf(code), old = await env.DB.prepare('SELECT code, name, claim, owner, hidden FROM results WHERE id = ?').bind(id).first();
   if (old) {
@@ -263,14 +294,17 @@ async function idOf(code) {
 }
 
 async function limitedText(request, max = MAX_CODE + 200) {
+  return new TextDecoder().decode(await limited(request, max));
+}
+async function limited(request, max) {
   const parts = [];
   let n = 0;
   if (request.body) for await (const p of request.body) {
     n += p.length;
-    if (n > max) throw new Refused(413, 'This is too long for a SPEEDSYS code.');
+    if (n > max) throw new Refused(413, 'This is too long for a result from SPEEDSYS.');
     parts.push(p);
   }
-  return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  return new Blob(parts).arrayBuffer();
 }
 
 function json(value, status = 200) {

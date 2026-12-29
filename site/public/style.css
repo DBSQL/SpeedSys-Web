@@ -100,3 +100,11 @@ circle { fill: var(--black); stroke-width: 2; }
   body { font-size: 14px; }
   dl > div { grid-template-columns: 10.5em minmax(0, 1fr); }
 }
+/* the forms for a password */
+.field { max-width: 28em; }
+.field label { display: block; margin-bottom: 4px; }
+.field input { width: 100%; }
+button.quiet { border-color: var(--teal); color: var(--cyan); }
+.code { font-size: 1.15rem; color: var(--yellow); user-select: all; }
+input[type=file] { display: block; width: 100%; max-width: none; padding: 5px; }
+input[type=file]::file-selector-button { font: inherit; padding: 4px 12px; margin-right: 12px; border: 1px solid var(--cyan); background: var(--black); color: var(--green); }

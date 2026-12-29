@@ -66,10 +66,10 @@ export async function admin(request, env, url, who) {
   const button = (r, what, label) => `<button name="do" value="${what}">${label}</button>`;
   const rows = results.slice(0, PAGE).map(r => `<tr${r.hidden ? ' class="off"' : ''}>
 <td>${esc(new Date(r.created).toISOString().slice(0, 16).replace('T', ' '))}</td>
-<td><a href="/#${esc(r.code)}">${esc(r.cpu || 'unknown')}</a></td><td>${esc(r.drive || '-')}</td>
+<td><a href="${r.source === 'report' ? `/r/${esc(r.id)}` : `/#${esc(r.code)}`}">${esc(r.cpu || 'unknown')}</a></td><td>${esc(r.drive || '-')}</td>
 <td>${r.name ? `<a href="/admin?name=${esc(encodeURIComponent(r.name_key))}">${esc(r.name)}</a>${r.owner ? ' (login)' : ''}` : r.claim ? `${esc(r.claim)} (not confirmed)` : '-'}</td>
 <td>${esc(r.ip || '-')}</td><td class="ua">${esc(r.browser || '-')}</td>
-<td>${r.source === 'dos' ? 'W key' : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td>
+<td>${r.source === 'dos' ? 'W key' : r.source === 'report' ? 'report' : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td>
 <td><form method="post" action="${esc(here(page))}"><input type="hidden" name="id" value="${esc(r.id)}">
 ${r.hidden ? button(r, 'show', 'Show again') + button(r, 'delete', 'Delete for good') : button(r, 'hide', 'Hide')}${r.name || r.claim ? button(r, 'unname', 'Remove the name') : ''}${r.owner ? button(r, 'forget', 'Delete the login') : ''}</form></td></tr>`).join('');
   return html(`<h1>${sender ? `Results of ${esc(sender)}` : 'Saved results'}</h1>

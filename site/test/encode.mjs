@@ -51,3 +51,107 @@ export function huge(n) {
   b.num(2 ** n).nums(5, 5).nums(0, 0).num(0).put(0, 4);
   return b.code();
 }
+/* A text report as 4.78 writes it, made up. Everything with SECRET must not be kept. The frames are characters of code page 437. */
+export function report(cpu = 'Test Pentium(r) III-X') {
+  const h = '\xc4', line = ' ' + h.repeat(75), v = '\xb3', row = (name, ...n) => `${v} ${name.padEnd(13)} ${v}${n.map(x => `${x.toFixed(2).padStart(9)} MB/s${v}`).join('')} `;
+  return `
+${line}
+System Speed Test  Ver 4.78      Report file - created on 14-11-2007 16:00:50
+${line}
+
+Comments to report: SECRET, Processor : SECRET
+
+CPU is in V86 mode: No
+Processor         : ${cpu} 1063 MHz
+External clock    : 99.79 MHz x 5.5
+CPUID (TFMS)      : 06B1  Codename: Testing (0.13um)
+Serial Number     : 0000-06B1-SECRET
+Feature           : 0383F9FFh  MMX(tm):Yes, IA SSE:Yes, IA SSE2:No
+L1 Cache size     : 32 KB
+L2 Cache size     : 512 KB
+CPU speed index   : 1233.63
+
+Total memory size : 256 MB (SDRAM PC133)
+Memory Bandwidth  : 996.63 MB/s
+
+AGP Video         : Video M6
+
+Hard drive 0      : 2432C 255H 63S  18.63 GB
+           \xc0${h.repeat(5)} Model (PM): DISK MK-2
+                  Tested in FULL mode
+                  Average/Max seek time  : 14.32 ms / 22.07 ms
+                  Random seek time       : 12.76 ms
+                  Track-to-track seek    : 3.61 ms
+                  Random access time     : 21.88 ms
+                  Linear verify speed    : 9932 KB/s
+                  Min/Max verify speed   : 7757 KB/s / 11.6 MB/s
+                  Linear read speed      : 9299 KB/s
+                  Min/Max read speed     : 9203 KB/s / 9318 KB/s
+                  Linear write speed     : 8000 KB/s
+                  Min/Max write speed    : 7900 KB/s / 8100 KB/s
+                  Buffered read speed    : 9313 KB/s
+                  Hard Drive speed index : 288.92
+
+Mainboard chipset : Chip 830
+Mainboard model   : Board 0744
+BIOS vendor       : Test BIOS v1 (12/31/03)
+Computer name     : SECRET
+Current user name : SECRET
+OS version        : PC-DOS 6.00
+${line}
+
+                ATA/ATAPI Device Information
+
+IDE0${h}\xc2${h}Master${h}<ATA-5>${h} DISK MK-2
+     ${v}     Cylinders: 38760, Heads: 16, Sectors: 63 (18.63 GB)
+     ${v}     Serial Number                 : SECRET
+     ${v}     Firmware Revision             : M1.42 A
+     ${v}     Maximum Transfer Mode         : PIO 4, DMA 2, UDMA 5 (ATA-100)
+     ${v}     Selected DMA Transfer Mode    : UDMA 5
+     ${v}
+     \xc0${h}Slave${h}<ATAPI>${h} CD-ROM
+           Firmware Revision             : 9.99
+${line}
+
+                Cache/Memory Benchmark
+${row('Cache Level 1', 1020.19, 5801.27, 5175.79, 3999.08)}
+${row('Cache Level 2', 937.6, 4649.44, 1610.38, 2399.14)}
+${row('Memory', 699.89, 386.82, 195.31, 427.34)}
+
+                MMX(tm) Cache/Memory Benchmark
+${row('Cache Level 1', 3039.28, 3039.28, 1635.9, 2571.49)}
+${row('Cache Level 2', 2145.01, 3032.56, 1201.03, 2126.2)}
+${row('Memory', 933.77, 199, 195.54, 442.77)}
+${line}
+
+                Memory Modules Information
+
+           SMBus/i2c Host Controller     : Test, I/O: 1200h
+
+<Slot 0>
+    \xc0${h.repeat(5)} SPD-EEPROM Checksum           : OK
+           Memory Module Size            : 256 MB
+           Memory Type                   : SDRAM PC133
+           SDRAM Cycle time       (tCYC) : 7.5ns (133 MHz)
+           Manufacturer                  : Maker
+           Manufacturer's Part Number    : KVR-1 
+           Serial Number                 : SECRET
+${line}
+
+                PCI/AGP Device Information  [PCI 2.10, AGP 2.0 (4x)]
+
+[00-00-0]
+    \xc0${h.repeat(5)} VEN_8086, DEV_3575, REV_04, SUBSYS_00300E11
+           Test bridge
+[00-31-0]
+    \xc0${h.repeat(5)} VEN_8086, DEV_248C, REV_02, SUBSYS_00000000
+${line}
+
+                ISA PnP Device Information
+
+      1    CTL0051   SECRET  Sound
+${line}
+
+End of report.
+`;
+}

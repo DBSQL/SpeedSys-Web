@@ -18,6 +18,7 @@
   // Per visitor and Cloudflare location, per minute
   "ratelimits": [
     { "name": "SAVE_LIMIT", "namespace_id": "4801", "simple": { "limit": 20, "period": 60 } },
-    { "name": "ADMIN_LIMIT", "namespace_id": "4802", "simple": { "limit": 60, "period": 60 } }
+    { "name": "ADMIN_LIMIT", "namespace_id": "4802", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LOGIN_LIMIT", "namespace_id": "4803", "simple": { "limit": 10, "period": 60 } }
   ]
 }

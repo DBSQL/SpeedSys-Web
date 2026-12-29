@@ -63,7 +63,7 @@ export function environment(data, ADMIN_PASSWORD, more) {
   if (data !== ':memory:') mkdirSync(dirname(data), { recursive: true });
   const db = new DatabaseSync(data);
   db.exec(readFileSync(at('src/schema.sql'), 'utf8'));
-  return { DB: database(db), ASSETS, SAVE_LIMIT: limiter(20), ADMIN_LIMIT: limiter(60), ADMIN_PASSWORD, ...more };
+  return { DB: database(db), ASSETS, SAVE_LIMIT: limiter(20), ADMIN_LIMIT: limiter(60), LOGIN_LIMIT: limiter(10), ADMIN_PASSWORD, ...more };
 }
 async function answer(req, res, env) {
   try {
@@ -74,7 +74,7 @@ async function answer(req, res, env) {
     let body;
     if (req.method !== 'GET' && req.method !== 'HEAD') {   /* the rest of a huge one is thrown away */
       const parts = []; let n = 0;
-      for await (const p of req) if ((n += p.length) - p.length < 1e4) parts.push(p);
+      for await (const p of req) if ((n += p.length) - p.length < 3e5) parts.push(p);
       body = Buffer.concat(parts);
     }
     const r = await worker.fetch(new Request(new URL(`http://${req.headers.host || 'localhost'}${req.url}`), { method: req.method, headers, body }), env);

@@ -3,6 +3,7 @@
  * parts: el(tag, props, ...kids), list(rows), card(title, order, ...kids),
  * lineChart(...) and bar(name, value, end). It must treat every text as text. */
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
+export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const NOTICE = 'Only you can see these results. Submit them to make them public and get a short link. Your IP address and browser are saved too, but not shown to others.';
 export const ASK_NAME = 'Is it yours? Give a name, and find all your results under it. The name is public and can not be changed.';
 export const ASK_PRIVATE = 'Is it yours? Give a name. This connection is not secure, so the name stays private until you log in over HTTPS and claim the result with it.';
@@ -10,7 +11,8 @@ export const WAITING = 'The sender gave a name. It is not public until they log 
 export const ASK_OLD = 'Is it yours? Type the name you gave then.';
 export const UNCHECKED = 'This name belongs to no login, so anybody can use it.';
 export const OWNED = 'This name belongs to a login. Only its owner can use it.';
-export const savedOn = a => `Saved ${new Date(a.created).toLocaleDateString('en-US', { dateStyle: 'long' })}${a.source === 'dos' ? ', sent from DOS' : ''}`;
+export const savedOn = a => `Saved ${new Date(a.created).toLocaleDateString('en-US', { dateStyle: 'long' })}${a.source === 'dos' ? ', sent from DOS' : a.source === 'report' ? ', from a text report' : ''}`;
+export const sentWith = r => r.source === 'dos' ? 'W' : r.source === 'report' ? 'Report, not verified' : 'Submit';
 export const day = t => new Date(t).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
 export function views(kit) {
@@ -55,6 +57,7 @@ export function views(kit) {
       c && ['Memory access', unit(c.ramNs, 'ns', 1)],
       ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
+      ['Storage controller', r.storage], ['Video', r.video],
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));
   }
@@ -62,17 +65,18 @@ export function views(kit) {
   function memory(r) {
     const m = r.memory;
     if (!m) return null;
-    const x = m.blockKB.map(size), sets = [['', 'Without MMX'], ['MMX', 'With MMX']].filter(([k]) => m['read' + k]);
+    /* A text report has no graphs, and the caches by their level */
+    const x = (m.blockKB || []).map(size), sets = [['', 'Without MMX'], ['MMX', 'With MMX']].filter(([k]) => m['read' + k]);
     const kinds = [['read', 'Reading', 'yellow'], ['write', 'Writing', 'blue'], ['move', 'Moving', 'green']];
-    const max = Math.max(1, ...sets.flatMap(([k]) => kinds.map(([n]) => m[n + k].max)));  /* the same scale in both */
-    return card('Memory speed by block size', 5,
-      el('div', { className: 'stack' }, sets.map(([k, title]) => el('div', {},
+    const max = m.blockKB && Math.max(1, ...sets.flatMap(([k]) => kinds.map(([n]) => m[n + k].max)));  /* the same scale in both */
+    return card(m.blockKB ? 'Memory speed by block size' : 'Memory speed', 5,
+      m.blockKB && el('div', { className: 'stack' }, sets.map(([k, title]) => el('div', {},
         sets.length > 1 && el('h3', {}, title),
         lineChart({ x, ticks: x.map((t, i) => [i, t]).filter(([i]) => i % 2 === 0), unit: 'MB/s', max, label: 'Memory speed by block size', series: kinds.map(([n, name, key]) => ({ name, key, points: m[n + k].points })) })))),
       el('div', { className: 'scroll' }, el('table', {},
-        el('thead', {}, el('tr', {}, el('th', {}, 'MB/s'), m.cacheBlocksKB.map(kb => el('th', {}, `Cached, ${size(kb)}`)), el('th', {}, 'Memory'))),
+        el('thead', {}, el('tr', {}, el('th', {}, 'MB/s'), m.levels ? m.levels.map(n => el('th', {}, `Cache level ${n}`)) : m.cacheBlocksKB.map(kb => el('th', {}, `Cached, ${size(kb)}`)), el('th', {}, 'Memory'))),
         el('tbody', {}, sets.flatMap(([k]) => kinds.map(([n, name]) => el('tr', {}, el('td', {}, k ? `MMX ${name}` : name),
-          m[n + k].cache.map(v => el('td', {}, fmt(v, 2))), el('td', {}, fmt(m[n + k].memory, 2)))))))),
+          m[n + k].cache.map(v => el('td', {}, v === null ? '-' : fmt(v, 2))), el('td', {}, fmt(m[n + k].memory, 2)))))))),
       r.memoryBandwidth !== null && el('p', { className: 'soft' }, `Memory bandwidth: ${fmt(r.memoryBandwidth, 2)} MB/s`));
   }
 
@@ -96,7 +100,7 @@ export function views(kit) {
     const no = d.verifyMeaningless && flag('not meaningful'), pair = (a, b) => a === null && b === null ? null : `${a === null ? '-' : fmt(a, 2)} / ${b === null ? '-' : fmt(b, 2)} ms`;
     const row = (color, k, v, ...more) => v !== null && [k, el('span', { className: `t-${color}` }, v), ...more];
     return card(`Drive: ${d.model || 'unknown'}`, 3, list([
-      ['Size', d.sizeMB ? mb(d.sizeMB) : null], ['Firmware', d.firmware], ['Test', d.test === 'full' ? 'Full' : 'Fast'],
+      ['Size', d.sizeMB ? mb(d.sizeMB) : null], ['Firmware', d.firmware], ['Transfer modes', d.modes && `up to ${d.modes}`], ['DMA mode set', d.dma], ['Test', d.test === 'full' ? 'Full' : 'Fast'],
       row('red', 'Avg/Max seek', pair(d.averageSeekMs, d.maxSeekMs)),
       row('magenta', 'Random seek', unit(d.randomSeekMs, 'ms', 2)),
       row('dgreen', 'Track to track', unit(d.trackToTrackMs, 'ms', 2)),
@@ -156,6 +160,7 @@ export function views(kit) {
     return r.modules.length ? card('Memory modules', 6, el('div', { className: 'scroll left' }, el('table', {},
       el('thead', {}, el('tr', {}, ['Type', 'Size', 'Shortest cycle', 'Part number', 'Maker (JEDEC)'].map(t => el('th', {}, t)))),
       el('tbody', {}, r.modules.map(m => {
+        if (!m.spd) return el('tr', {}, [m.type || '-', m.sizeMB ? mb(m.sizeMB) : '-', m.cycleNs ? `${fmt(m.cycleNs, 1)} ns` : '-', m.part || '-', m.by || '-'].map(t => el('td', {}, t)));
         const s = m.spd, bank = s[31], one = bank && !(bank & bank - 1);   /* two bits: banks of different size */
         const mbs = one && (s[2] === 4 || s[2] === 7 && bank >= 8) ? bank * 4 * s[5] : null;
         const sync = s[2] === 4 || s[2] === 7, ns = (s[9] >> 4) + (s[9] & 15) / 10;
@@ -172,13 +177,13 @@ export function views(kit) {
       return {
         name: (r.cpu.name || 'Unknown processor') + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''),
         line: [r.board, r.chipset, c && c.kb && `${size(c.kb)} MB Cache`, r.memoryMB && `${r.memoryMB} MB memory`, r.disk && r.disk.model].filter(Boolean).join(' · '),
-        warning: odd && `This was tested ${odd}. The speeds can be too low.`,
+        warning: [r.unverified && NOT_CHECKED, odd && `This was tested ${odd}. The speeds can be too low.`].filter(Boolean).join(' '),
         left: [processor(r), system(r), bars(r), r.disk && ata(r.disk), pci(r)].filter(Boolean),
         right: [r.disk && drive(r.disk), memory(r), modules(r)].filter(Boolean),
       };
     },
     /* The table of a name's results; more rows can be added with rows() */
     results: (rows) => el('table', {}, el('thead', {}, el('tr', {}, ['Processor', 'Drive', 'Saved', 'Sent with'].map(t => el('th', {}, t)))), el('tbody', {}, rows)),
-    rows: a => a.map(r => el('tr', {}, el('td', {}, el('a', { href: `/r/${r.id}` }, r.cpu || 'Unknown processor')), el('td', {}, r.drive || '-'), el('td', {}, day(r.created)), el('td', {}, r.source === 'dos' ? 'W' : 'Submit'))),
+    rows: a => a.map(r => el('tr', {}, el('td', {}, el('a', { href: `/r/${r.id}` }, r.cpu || 'Unknown processor')), el('td', {}, r.drive || '-'), el('td', {}, day(r.created)), el('td', {}, sentWith(r)))),
   };
 }

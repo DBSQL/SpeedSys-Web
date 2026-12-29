@@ -3,7 +3,9 @@
 import net from 'node:net';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { full } from './encode.mjs';
+import { full, report } from './encode.mjs';
+import { clean, codeIn, parse } from '../public/report.js';
+import { keyOf } from '../public/name.js';
 import { environment, site as serve } from '../local.mjs';
 import worker from '../src/worker.js';
 
@@ -65,6 +67,48 @@ group('bad codes', async ({ dos, post, adm }) => {
   ok('another site: 403', (await post(c, 'https://example.org')).status === 403);
   ok('nothing was saved', !(await (await adm()).text()).includes('/#'));
 
+}),
+group('text reports', async ({ PORT, site, post, adm }) => {
+  const t = report(), r = parse(clean(t)), json = JSON.stringify(r);
+  const at = p => p.split('.').reduce((o, k) => o?.[k], r);
+  for (const [p, v] of Object.entries({ version: '4.78', 'cpu.name': 'Test Pentium(r) III-X', 'cpu.mhz': 1063, 'cpu.cpuid': '06B1', 'cpu.multiplier': 5.5, 'cpu.benchmark': 1233.63, memoryMB: 256, 'cacheKB.1': 512, memoryBandwidth: 996.63,
+    bios: 'Test BIOS v1', biosDate: '12/31/03', board: 'Board 0744', chipset: 'Chip 830', os: 'PC-DOS 6.00', video: 'Video M6', 'disk.model': 'DISK MK-2', 'disk.sizeMB': 19077, 'disk.test': 'full', 'disk.averageSeekMs': 14.32, 'disk.maxSeekMs': 22.07,
+    'disk.verify.max': 11878, 'disk.read.average': 9299, 'disk.write.average': 8000, 'disk.index': 288.92, 'disk.firmware': 'M1.42 A', 'disk.dma': 'UDMA 5', 'memory.read.cache.1': 937.6, 'memory.write.memory': 386.82, 'memory.moveMMX.cache.0': 1635.9,
+    'modules.length': 1, 'modules.0.sizeMB': 256, 'modules.0.part': 'KVR-1', 'modules.0.cycleNs': 7.5, 'pci.length': 2, 'pci.0.subVendor': '0E11', 'pci.0.subDevice': '0030', 'pci.1.subVendor': null }))
+    ok(`report: ${p}`, at(p) === v, at(p));
+  const ctrl = x => parse(clean(t.replace('End of report', 'Additional Tests\n\n' + x + '\nEnd of report'))).storage; ok('the storage controller', ctrl('Storage Ctrl      : OPTi 82C611') === 'OPTi 82C611' && ctrl('VLB IDE           : QDI QD6500') === 'QDI QD6500' && r.storage === '');
+  ok('no private line is kept', !/SECRET/i.test(clean(t)) && !/SECRET/i.test(json), clean(t));
+  ok('cleaning twice changes nothing', clean(clean(t)) === clean(t));
+  for (const [what, other] of [['Windows line ends', t.replace(/\n/g, '\r\n')], ['frames after a conversion', t.replace(/[^\x00-\x7f]/g, '-')], ['text around it', 'Hello!\n> ' + t + '\nBye']]) ok(`the same with ${what}`, clean(other) === clean(t));
+  ok('a beta', parse(clean(t.replace('Ver 4.78', 'Ver 4.80\xe11'))).version === '4.80\u03b21' && parse(clean(t.replace('Ver 4.78', 'Ver 4.80\u03b21'))).beta === 1);
+
+  let a = await (await post(t)).json(); const id = a.id;
+  ok('a report is saved', a.isNew === true, a);
+  a = await (await post(clean(t))).json(); ok('and what the browser sends is the same one', a.id === id && !a.isNew, a);
+  a = await (await fetch(`${site}/api/results/${id}`)).json(); ok('only the known lines are saved', a.source === 'report' && a.code === clean(t), a);
+  let p = await (await fetch(`${site}/r/${id}`)).text(); ok('its page', /Nobody can tell/.test(p) && p.includes('Test Pentium(r) III-X 1063 MHz') && p.includes('1,020.19') && !/SECRET/i.test(p), p);
+  p = await (await adm()).text(); ok('admin', p.includes(`href="/r/${id}"`) && p.includes('<td>report</td>'));
+
+  /* With the code: the same result as the QR code's */
+  const code = full('IN A REPORT'), put = c => t.replace('End of report', () => `Result code:\n${c.match(/.{1,75}/g).join('\n')}\n\nEnd of report`);
+  ok('the code in a report', codeIn(put(code)) === code);
+  a = await (await post(put(code))).json(); const b = await (await post(code)).json(); ok('a report with a code is that code', a.isNew && a.id === b.id && !b.isNew, [a, b]);
+  a = await (await fetch(`${site}/api/results/${a.id}`)).json(); ok('and counts as checked', a.source === 'web' && a.code === code, a);
+  for (const [what, x] of [['a damaged code', put(code.slice(0, 99) + (code[99] === 'A' ? 'B' : 'A') + code.slice(100))], ['small letters in the code', put(code.toLowerCase())], ['an empty code', t.replace('End of report', 'Result code:\n\nEnd of report')],
+    ['no end', t.slice(0, t.indexOf('End of'))], ['no processor', t.replace(/^Processor .*/m, '')], ['4.77', t.replace('4.78', '4.77')], ['9999 drives', t.replace('End of report', 'Additional Tests\n' + 'Option ROM : X\n'.repeat(999) + 'End of report')]]) {
+    const res = await post(x); ok(`report, ${what}: 400`, res.status === 400, await res.text());
+  }
+  ok('names in a report stay text', !/<script>/i.test(await (await fetch(`${site}/r/${(await (await post(report('<SCRIPT>ALERT(1)</SCRIPT>'))).json()).id}`)).text()));
+
+  /* The file form of the simple page */
+  const send = (bytes, name = 'report') => { const f = new FormData(); f.append(name, new Blob([bytes]), 'SSTREP00.TXT'); return fetch(site + '/show', { method: 'POST', body: f, headers: { Origin: site } }); };
+  const bytes = Uint8Array.from(t.replace(/\n/g, '\r\n'), c => c.charCodeAt(0));
+  let res = await send(bytes); p = await res.text(); ok('a file is shown', res.status === 200 && p.includes('action="/save"') && p.includes('Test Pentium') && !/SECRET/i.test(p), p);
+  const hidden = /name="code" value="([^"]*)"/.exec(p)[1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
+  res = await fetch(site + '/save', { method: 'POST', redirect: 'manual', headers: { Origin: site }, body: new URLSearchParams({ code: hidden.replace(/\n/g, '\r\n') }) });
+  ok('and saved from there as the same one', res.headers.get('location') === `/r/${id}`, res.headers.get('location'));
+  ok('a picture: 400', (await send(new Uint8Array(5000))).status === 400); ok('no file: 400', (await send(bytes, 'x')).status === 400 && (await send('')).status === 400);
+  ok('a file too long: 413', (await send(new Uint8Array(1e5))).status === 413);
 }),
 group('pages', async ({ site, adm }) => {
   let r = await fetch(`${site}/?${c}`, { redirect: 'manual' });
@@ -252,7 +296,85 @@ group('logins', async () => {
   const admin = f => worker.fetch(new Request('https://dbcc.net/admin', { method: 'POST', body: new URLSearchParams(f), headers: { Origin: 'https://dbcc.net', Authorization: 'Basic ' + btoa('x:test-only') } }), env);
   await admin({ id: typed, do: 'unname' }); ok('admin takes one result back', (await api(guest, `/api/results/${typed}`)).owned === false && (await api(guest, `/api/results/${free}`)).name === 'Bob');
   await admin({ id: free, do: 'forget' }); ok('admin deletes a login', (await api(guest, `/api/results/${free}`)).name === null && !(await env.DB.prepare('SELECT 1 FROM accounts WHERE name_key = ?').bind('bob').first()));
-  const none = environment(':memory:', 'x', {}); const no = await worker.fetch(new Request('https://dbcc.net/login'), none); ok('without secrets: no logins', (await no.text()).includes('not set up yet'));
+  const none = environment(':memory:', 'x', {}); const no = await worker.fetch(new Request('https://dbcc.net/login'), none); const nt = await no.text(); ok('without secrets: only passwords', nt.includes('id="password"') && !nt.includes('With an account'));
+}),
+group('Microsoft and Apple', async () => {
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), sent = {}; let token = {};
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const APPLE_KEY = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64').replace(/.{64}/g, '$&\n')}\n-----END PRIVATE KEY-----`;
+  const FETCH = async (address, init) => {
+    sent.address = address; sent.f = Object.fromEntries(init.body);
+    return Response.json({ id_token: `x.${b64({ exp: Date.now() / 1000 + 60, email: 'secret@example.org', ...token })}.x` });
+  };
+  const env = environment(':memory:', 'x', { MICROSOFT_ID: 'mi', MICROSOFT_SECRET: 'ms', APPLE_ID: 'ai', APPLE_TEAM: 'TEAM', APPLE_KEY_ID: 'KEY', APPLE_KEY, FETCH });
+  const at = (path, cookie = '') => worker.fetch(new Request('https://dbcc.net' + path, { headers: { Cookie: cookie, 'CF-Connecting-IP': path.slice(0, 12) + Math.random() } }), env);
+  const go = async (how, t) => {
+    const a = await at(`/login/${how}?to=/u/x`), q = new URL(a.headers.get('Location')).searchParams;
+    token = { aud: how === 'apple' ? 'ai' : 'mi', sub: 'person', nonce: q.get('nonce'), ...t };
+    const b = await at(`/login/${how}/done?code=c&state=${q.get('state')}`, a.headers.getSetCookie()[0].split(';')[0]);
+    return { status: b.status, to: b.headers.get('Location'), q, start: a.headers.get('Location') };
+  };
+  const page = await (await at('/login')).text(); ok('both are offered', page.includes('/login/microsoft?') && page.includes('/login/apple?') && !page.includes('/login/google?'));
+  const tid = '9188040d-6c67-4c5b-b112-36a304b66dad', iss = `https://login.microsoftonline.com/${tid}/v2.0`;
+  let r = await go('microsoft', { iss, tid });
+  ok('Microsoft', r.to === '/me?to=%2Fu%2Fx' && r.start.startsWith('https://login.microsoftonline.com/common/oauth2/v2.0/authorize?') && r.q.get('scope') === 'openid' && r.q.get('code_challenge_method') === 'S256' && sent.f.client_secret === 'ms' && sent.f.code_verifier, r);
+  for (const t of [{ iss: iss.replace('91', '92'), tid }, { iss: 'https://login.microsoftonline.com/x/v2.0', tid: 'x' }, { iss, tid, aud: 'ai' }, { iss, tid, nonce: 'no' }, { iss, tid, exp: 1 }]) ok(`Microsoft refused: ${JSON.stringify(t)}`, (await go('microsoft', t)).status === 502);
+  r = await go('apple', { iss: 'https://appleid.apple.com' });
+  ok('Apple', r.to === '/me?to=%2Fu%2Fx' && r.start.startsWith('https://appleid.apple.com/auth/authorize?') && r.q.get('response_mode') === 'query' && !r.q.has('scope') && !r.q.has('code_challenge') && !sent.f.code_verifier && sent.address === 'https://appleid.apple.com/auth/token', r);
+  const [h, p, sign] = sent.f.client_secret.split('.'), claims = JSON.parse(Buffer.from(p, 'base64url'));
+  ok('Apple: the signed secret', await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pair.publicKey, Buffer.from(sign, 'base64url'), Buffer.from(`${h}.${p}`)) && JSON.parse(Buffer.from(h, 'base64url')).kid === 'KEY' && claims.iss === 'TEAM' && claims.sub === 'ai' && claims.exp - claims.iat === 300, claims);
+  for (const t of [{ iss: 'https://evil.example' }, { iss: 'https://appleid.apple.com', aud: 'mi' }, { iss: 'https://appleid.apple.com', nonce: 'no' }]) ok(`Apple refused: ${JSON.stringify(t)}`, (await go('apple', t)).status === 502);
+  const db = JSON.stringify((await env.DB.prepare('SELECT * FROM accounts').bind().all()).results); ok('two people, no address', /microsoft:person/.test(db) && /apple:person/.test(db) && !/secret@/.test(db), db);
+}),
+group('passwords', async () => {
+  const env = environment(':memory:', 'test-only', {}), K = c => c.repeat(43); let ip = 0;
+  const limits = env.LOGIN_LIMIT; env.LOGIN_LIMIT = { limit: async () => ({ success: true }) };   /* many tries with one name, on purpose */
+  const browser = (base = 'https://dbcc.net') => {
+    let cookie = '';
+    const go = async (path, body, more = {}) => {
+      const r = await worker.fetch(new Request(base + path, { method: body === undefined ? 'GET' : 'POST', body: body && typeof body === 'object' && !(body instanceof URLSearchParams) ? JSON.stringify(body) : body,
+        headers: { 'CF-Connecting-IP': '10.1.' + (ip++ >> 8) + '.' + (ip & 255), Cookie: cookie, ...(body !== undefined && { Origin: base }), ...more } }), env);
+      for (const c of r.headers.getSetCookie()) cookie = c.split(';')[0];
+      const text = await r.text(); let a = {}; try { a = JSON.parse(text); } catch { /* a page */ }
+      return { status: r.status, text, to: r.headers.get('Location'), ...a };
+    };
+    go.pw = (kind, f, more) => go('/login/password', { do: kind, ...f }, more);
+    go.who = async () => (await go('/api/me')).name;
+    return go;
+  };
+  const ann = browser(), other = browser(), eve = browser();
+  let r = await ann.pw('new', { name: 'Ann B', fresh: K('a') }); const code = r.code;
+  ok('a new login', r.status === 200 && /^([0-9A-HJKMNP-TV-Z]{5}-){4}[0-9A-HJKMNP-TV-Z]{5}$/.test(code) && await ann.who() === 'Ann B', r);
+  ok('its page', /data-name="Ann B"/.test((await ann('/me')).text));
+  for (const name of ['ann b', 'ANN  B']) ok(`the name ${name} is taken`, (await eve.pw('new', { name, fresh: K('e') })).status === 409);
+  r = await other.pw('in', { name: 'ann  b', key: K('a') }); ok('log in elsewhere', r.status === 200 && r.code === null && await other.who() === 'Ann B', r);
+  ok('a wrong password', (await eve.pw('in', { name: 'Ann B', key: K('b') })).status === 403 && await eve.who() === null);
+  const no = await eve.pw('in', { name: 'Nobody', key: K('b') }); ok('an unknown name says the same', no.status === 403 && /name or the password/.test(no.error));
+  for (const f of [{ name: 'Ann B' }, { name: 'Ann B', key: 'short' }, { name: 7, key: K('a') }, { name: 'Ann B', key: [K('a')] }]) ok(`refused: ${JSON.stringify(f).slice(0, 40)}`, (await eve.pw('in', f)).status === 400);
+  ok('not JSON', (await eve('/login/password', 'do=in')).status === 400 && (await eve.pw('constructor', { name: 'x', key: K('a'), fresh: K('a') })).status === 400);
+  ok('from another site', (await eve.pw('in', { name: 'Ann B', key: K('a') }, { Origin: 'https://example.org' })).status === 403);
+  ok('over HTTP', (await browser('http://dbcc.net').pw('in', { name: 'Ann B', key: K('a') })).status === 403);
+
+  ok('change: only when logged in', (await eve.pw('change', { name: 'Ann B', key: K('a'), fresh: K('c') })).status === 403);
+  ok('change: the old password is needed', (await ann.pw('change', { name: 'Ann B', key: K('x'), fresh: K('c') })).status === 403);
+  await eve.pw('new', { name: 'Eve', fresh: K('e') }); ok('change: not somebody else\'s', (await eve.pw('change', { name: 'Ann B', key: K('a'), fresh: K('c') })).status === 403);
+  r = await ann.pw('change', { name: 'Ann B', key: K('a'), fresh: K('c') }); const code2 = r.code;
+  ok('changed: others are logged out', r.status === 200 && code2 !== code && await ann.who() === 'Ann B' && await other.who() === null, r);
+  ok('the old password is gone', (await other.pw('in', { name: 'Ann B', key: K('a') })).status === 403 && (await other.pw('in', { name: 'Ann B', key: K('c') })).status === 200);
+
+  ok('reset: an old code', (await eve.pw('reset', { name: 'Ann B', code, fresh: K('d') })).status === 403);
+  ok('reset: no code', (await eve.pw('reset', { name: 'Ann B', code: '', fresh: K('d') })).status === 403 && (await eve.pw('reset', { name: 'Ann B', fresh: K('d') })).status === 403 && (await eve.pw('reset', { name: 'Eve', code: code2, fresh: K('d') })).status === 403);
+  const lost = browser(); r = await lost.pw('reset', { name: 'Ann B', code: code2.toLowerCase().replace(/-/g, ' ').replace(/0/g, 'o'), fresh: K('d') });
+  ok('reset with the code, typed carelessly', r.status === 200 && r.code !== code2 && await lost.who() === 'Ann B' && await ann.who() === null, r);
+
+  const all = async t => JSON.stringify((await env.DB.prepare('SELECT * FROM ' + t).bind().all()).results), db = await all('passwords');
+  ok('nothing usable is kept', !db.includes(K('d')) && !db.includes(r.code) && !db.includes(r.code.replace(/-/g, '')), db);
+  await lost('/forget', new URLSearchParams()); ok('deleted with its password', !/Ann/.test(await all('accounts')) && JSON.parse(await all('passwords')).length === 1);
+  ok('and the name is free', (await ann.pw('new', { name: 'Ann B', fresh: K('z') })).status === 200);
+  env.LOGIN_LIMIT = limits;
+  let tries = 0; for (let i = 0; i < 25; i++) if ((await eve.pw('in', { name: 'Ann B', key: K('y') })).status === 429) tries++;
+  ok('guessing from many addresses is slowed down', tries > 0);
+  const k = await keyOf('Ann B', 'correct horse'); ok('what the browser makes of a password', /^[\w-]{43}$/.test(k) && k === await keyOf('ann  b', 'correct horse') && k !== await keyOf('Ann C', 'correct horse') && k === '5vZXJwkZRPtpu7nMUf8oYXm7VhbpgCbviKr2P5jJ7kw', k);
 }),
 group('limit', async ({ dos }) => {
   /* 45: a new minute can start in between, and then one of the two still gets more than 20 */

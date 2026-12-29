@@ -1,9 +1,11 @@
 /* Shows one result: from the part after # (a QR code; nothing is sent) or after ?,
+ * from a text report (read here, so its private lines are never sent),
  * or a saved one at /r/ID, or the list of a name at /u/NAME. It replaces the simple
  * page the server sent, which stays in browsers too old for modules. The texts in a
  * result come from outside, so they only ever go through el(), which sets them as text. */
 import './speedsys-code.js';
 import { el, lineChart } from './chart.js';
+import { clean, codeIn, isReport, parse, textOf } from './report.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, fmt, savedOn, views } from './view.js';
 
 const SpeedsysCode = self.SpeedsysCode;
@@ -119,6 +121,18 @@ function bare(t) {
 function fromAddress(code) {
   let r;
   try { r = SpeedsysCode.decode(code); } catch (e) { message('This code can not be read', `${e.message}. Scan it again, or send the results again.`); return; }
+  unsaved(code, r);
+}
+/* The same for a pasted code or report, but it throws if that can not be read */
+function fromText(text) {
+  const inside = isReport(text) ? codeIn(text) : bare(text);
+  if (inside !== null) { SpeedsysCode.decode(inside); location.hash = bare(inside); return; }
+  const kept = clean(text);
+  history.pushState(null, '', '/#');
+  unsaved(kept, parse(kept));
+  scrollTo(0, 0);
+}
+function unsaved(code, r) {
   const button = el('button', { type: 'button', className: 'main' }, 'Submit'), text = el('p', { role: 'status' }, NOTICE);
   const bar = el('div', { className: 'card save' }, text, button);
   button.onclick = async () => {
@@ -142,7 +156,7 @@ async function saved(id) {
     const res = await fetch(`/api/results/${encodeURIComponent(id)}`), a = await res.json();
     if (!res.ok) return message('Not found', a.error);
     const me = await whoAmI();
-    show(SpeedsysCode.decode(a.code), el('div', { className: 'card save' },
+    show(isReport(a.code) ? parse(a.code) : SpeedsysCode.decode(a.code), el('div', { className: 'card save' },
       el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me)));
   } catch { message('This does not work right now', 'The result could not be loaded. Try again later.'); }
 }
@@ -153,8 +167,19 @@ function home() {
   const box = el('textarea', { rows: 5, id: 'code', spellcheck: false, autocomplete: 'off' }), bad = el('p', { role: 'alert' });
   const go = el('button', { type: 'button', className: 'main' }, 'Show the results');
   go.onclick = () => {
-    const code = bare(box.value);
-    try { SpeedsysCode.decode(code); location.hash = code; } catch (e) { bad.textContent = `${e.message}.`; }
+    try { fromText(box.value); } catch (e) { bad.textContent = `${e.message}.`; }
+  };
+  const file = el('input', { type: 'file', id: 'file', accept: '.txt,text/plain' }), wrong = el('p', { role: 'alert' });
+  file.onchange = async () => {
+    const f = file.files[0];
+    wrong.textContent = '';
+    if (f) try {
+      if (f.size > 65536) throw new Error('This file is too long for a text report');
+      const text = textOf(new Uint8Array(await f.arrayBuffer()));
+      if (!isReport(text)) throw new Error('This is not a text report from SPEEDSYS. Its name ends in .TXT');
+      fromText(text);
+    } catch (e) { wrong.textContent = `${e.message}.`; }
+    file.value = '';
   };
   const who = el('input', { id: 'who', maxLength: 30, spellcheck: false });
   const find = el('form', {}, el('p', {}, el('label', { htmlFor: 'who' }, 'All results sent under a name:')), el('div', { className: 'ask' }, who, el('button', { type: 'submit' }, 'Find')));
@@ -164,6 +189,7 @@ function home() {
     el('div', { className: 'two home' },
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
       card('With a network card', 2, el('p', {}, 'Load the packet driver and press ', key('W'), ' in SPEEDSYS. It sends the results here, where they are public. The IP address is saved too, but not shown to others.')),
+      card('With a text report', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose the .TXT file that ', key('R'), ' in SPEEDSYS wrote, from 4.78 or newer. You see it here first. Serial numbers, names and comments in it are not sent.')), file, wrong),
       card('By name', 4, find),
       card('With the code', 3, el('p', {}, el('label', { htmlFor: 'code' }, 'Paste the code or the whole address:')), box, bad, go)));
 }

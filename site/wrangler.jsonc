@@ -1,0 +1,23 @@
+{
+  // Cloudflare settings. README.md says how to use them.
+  "name": "speedsys-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "node build.mjs" },
+  "assets": {
+    "directory": "./dist/",
+    "binding": "ASSETS",
+    // Must stay true. The Worker makes every page, and saves GET /?CODE.
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+  "routes": [{ "pattern": "dbcc.net", "custom_domain": true }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "speedsys", "database_id": "PUT-THE-ID-FROM-d1-create-HERE" }
+  ],
+  // Per visitor and Cloudflare location, per minute
+  "ratelimits": [
+    { "name": "SAVE_LIMIT", "namespace_id": "4801", "simple": { "limit": 20, "period": 60 } },
+    { "name": "ADMIN_LIMIT", "namespace_id": "4802", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

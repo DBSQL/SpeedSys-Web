@@ -1,0 +1,102 @@
+/* After SPEEDSYS's own screen: the VGA colours, thin cyan frames, "label : value".
+ * Brown and blue are a little lighter than VGA's, to be readable as text. */
+:root {
+  color-scheme: dark;
+  --black: #000; --white: #fff; --gray: #aaa; --cyan: #55ffff; --teal: #00aaaa; --bar: #5555ff;
+  --yellow: #ffff55; --blue: #7c7cff; --green: #55ff55; --dgreen: #00b400; --brown: #cc7a1e; --red: #ff6060; --magenta: #ff55ff;
+}
+/* The server's simple page, shown only if the script doesn't replace it soon */
+@keyframes show { from { visibility: hidden; } }
+.plain { animation: show 0s 1.5s backwards; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--black); color: var(--white); font: 15px/1.45 "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, "Roboto Mono", ui-monospace, monospace; }
+a { color: var(--cyan); }
+.top, main { max-width: 1160px; margin: 0 auto; padding: 0 12px; }
+.top { display: flex; gap: 20px; padding-top: 10px; }
+.top a + a { margin-left: auto; }
+.top a { color: var(--white); text-decoration: none; }
+main { padding-top: 14px; padding-bottom: 24px; overflow-wrap: anywhere; }
+h1 { font-size: 1.35rem; line-height: 1.25; font-weight: 400; margin: 4px 0; }
+h2, h3 { font-size: 1rem; font-weight: 400; margin: 0; }
+h3 { color: var(--cyan); }
+p { margin: 0 0 10px; }
+.sub { color: var(--gray); margin-bottom: 18px; }
+.soft { color: var(--gray); }
+/* the frames, with the title in the upper line */
+.card { position: relative; border: 1px solid var(--cyan); padding: 16px 12px 10px; margin: 0; min-width: 0; }
+.card > h2 { position: absolute; top: -.75em; left: 10px; background: var(--black); padding: 0 6px; }
+.card > :last-child { margin-bottom: 0; }
+.stack, .two { display: grid; gap: 22px; }
+.two { margin-top: 22px; }
+.note { color: var(--yellow); border: 1px solid var(--yellow); padding: 8px 12px; margin: 0 0 22px; }
+.note p { margin: 0; }
+.save { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding-top: 10px; margin-bottom: 14px; }
+.save p { margin: 0; flex: 1 1 260px; }
+button { font: inherit; padding: 6px 14px; min-height: 40px; border: 1px solid var(--cyan); border-radius: 0; background: var(--black); color: var(--green); cursor: pointer; }
+button:hover { background: #003c3c; }
+a.button { display: inline-block; padding: 8px 14px; min-width: 12em; text-align: center; border: 1px solid var(--cyan); color: var(--green); text-decoration: none; }
+a.button:hover { background: #003c3c; }
+button.main { background: var(--bar); color: var(--white); min-height: 44px; padding: 6px 24px; }
+button.main:hover { background: #4444dd; }
+button:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+input { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; min-width: 0; flex: 1 1 160px; max-width: 24em; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); }
+.ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.save .by { flex: 1 1 100%; border-top: 1px dashed var(--teal); padding-top: 8px; }
+textarea { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); margin-bottom: 8px; }
+/* label : value */
+dl { margin: 0; }
+dl > div { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); }
+dd { margin: 0; padding-left: 1.2em; text-indent: -1.2em; }
+dd::before { content: ": "; }
+.flag { color: var(--yellow); }
+.flag::before { content: " ("; } .flag::after { content: ")"; }
+.sep { margin-top: 12px; }
+.t-red { color: var(--red); } .t-magenta { color: var(--magenta); } .t-green { color: var(--green); } .t-dgreen { color: var(--dgreen); }
+.t-blue { color: var(--blue); } .t-brown { color: var(--brown); } .t-yellow { color: var(--yellow); } .t-gray { color: var(--gray); }
+/* the index bars */
+.bar { position: relative; border: 1px solid var(--white); height: 28px; }
+.bar i { position: absolute; inset: 2px auto 2px 2px; background: var(--bar); }
+.bar b, .bar span { position: absolute; top: 2px; font-weight: 400; }
+.bar b { left: 8px; } .bar span { right: 8px; }
+.ends { display: flex; justify-content: space-between; color: var(--gray); font-size: .85rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; overflow-wrap: normal; }
+th, td { text-align: right; padding: 2px 8px; white-space: nowrap; font-weight: 400; }
+th { color: var(--gray); border-bottom: 1px dashed var(--teal); }
+th:first-child, td:first-child { padding-left: 0; }
+th:first-child, td:first-child, .left th, .left td { text-align: left; }
+.ua { min-width: 16em; white-space: normal; font-size: .8rem; color: var(--gray); }
+tr.off { color: var(--gray); }
+td form { display: flex; gap: 6px; }
+details { margin: 4px 0 10px; }
+summary { cursor: pointer; color: var(--green); padding: 6px 0; }
+/* graphs */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; touch-action: pan-y; }
+.chart text { fill: var(--white); font-size: 12px; }
+.chart .g { stroke: var(--teal); stroke-dasharray: 1 3; }
+.chart .edge { stroke: var(--teal); }
+.chart .cross { stroke: var(--white); }
+.chart path { fill: none; stroke-width: 1.75; stroke-linejoin: round; }
+.legend { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.key { display: inline-block; width: 18px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.yellow { stroke: var(--yellow); border-color: var(--yellow); } .blue { stroke: var(--blue); border-color: var(--blue); } .green { stroke: var(--green); border-color: var(--green); }
+.brown { stroke: var(--brown); border-color: var(--brown); } .gray { stroke: var(--gray); border-color: var(--gray); }
+circle { fill: var(--black); stroke-width: 2; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--black); border: 1px solid var(--cyan); padding: 4px 8px; font-size: .88rem; white-space: nowrap; }
+.tip b { font-weight: 400; }
+/* One column on a phone, in this order; two on a wide screen, as in SPEEDSYS */
+.screen { display: flex; flex-direction: column; gap: 22px; }
+.screen > div { display: contents; }
+.o1 { order: 1; } .o2 { order: 2; } .o3 { order: 3; } .o4 { order: 4; } .o5 { order: 5; } .o6 { order: 6; } .o7 { order: 7; }
+@media (min-width: 900px) {
+  .screen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .screen > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  .home { grid-template-columns: 1fr 1fr; }
+  .home .o3, .home .o4 { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  body { font-size: 14px; }
+  dl > div { grid-template-columns: 10.5em minmax(0, 1fr); }
+}

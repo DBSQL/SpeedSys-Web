@@ -1,0 +1,278 @@
+/* The server for dbcc.net: a Cloudflare Worker, also run by ../local.mjs.
+ *
+ *   GET  /?CODE             from SPEEDSYS's W key, plain HTTP: saves the result
+ *
+ * Pages. Each is complete, simple HTML for old browsers; newer ones replace it (public/result.js).
+ *   GET  /                  the start page; for a QR code the script reads the part after #
+ *   GET  /?CODE             from a browser: shows the result and saves nothing
+ *   GET  /r/ID              a saved result
+ *   GET  /u/NAME            everything sent under a name; ?page=1 for older ones
+ *   GET  /find?name=        to /u/NAME
+ *   POST /show, /save, /name    the forms, with code=, code=, id= and name=
+ *
+ * For the script:
+ *   GET  /api/results/ID    {id, code, created, source, name, waiting, owned}
+ *   POST /api/results       the code as text, from the Submit button: {id, isNew, name, waiting}
+ *   POST /api/results/ID/name   a name as text, once for each result: {name, waiting}
+ *                           waiting: a name was sent over plain HTTP and is not public
+ *   GET  /api/names/NAME?page=0 {name, more, results: [{id, created, source, cpu, drive}]}
+ *                           owned: whoever is logged in under that name claimed it
+ *   POST /api/results/ID/claim  the name given over HTTP, if there is one; needs a login
+ *   GET  /api/me            {in, name, logins}
+ *
+ * Only over HTTPS:
+ *   GET  /me                what a login has, and what it can claim
+ *   POST /me, /logout, /forget, /claim    its forms
+ *   GET  /login             see login.js
+ *   GET, POST /admin        hide and delete results
+ */
+import SpeedsysCode from '../../web/speedsys-code.js';
+import { admin } from './admin.js';
+import { Refused, cleanName, go, goodName, secure, visitor } from './common.js';
+import { account, chooseName, forget, inside, login, logins, logout, siteOf } from './login.js';
+import * as plain from './plain.js';
+
+const MAX_CODE = 2500;      /* characters; real codes have 550 to 800 */
+const PAGE = 100;           /* results in one part of a list */
+const MAX_NEW_A_DAY = 500;  /* new results from everybody together */
+
+const HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+    "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+};
+/* No Strict-Transport-Security, and no redirect to HTTPS here: DOS can only use plain HTTP */
+
+export default {
+  async fetch(request, env) {
+    let res;
+    try {
+      res = await route(request, env, new URL(request.url));
+    } catch (e) {
+      if (!(e instanceof Refused)) console.error(e);
+      const status = e instanceof Refused ? e.status : 500, text = e instanceof Refused ? e.message : 'The server has a problem. Try again later.';
+      const path = new URL(request.url).pathname;
+      res = path.startsWith('/api/') ? json({ error: text }, status) : plain.message('This did not work', text, status);
+    }
+    res = new Response(res.body, res);   /* keeps several Set-Cookie lines */
+    for (const k in HEADERS) res.headers.set(k, HEADERS[k]);
+    return res;
+  },
+};
+
+async function route(request, env, url) {
+  const path = url.pathname, get = request.method === 'GET' || request.method === 'HEAD';
+  if (path === '/admin') return admin(request, env, url, visitor(request));
+  if (/^\/(me|login|logout|forget|claim)(\/|$)/.test(path)) return own(request, env, url);
+  const form = request.method === 'POST' && /^\/(show|save|name)$/.exec(path);
+  if (form) return submitted(request, env, url, form[1]);
+  const naming = /^\/api\/results\/([0-9a-z]{8})\/(name|claim)$/.exec(path);
+  if ((naming || path === '/api/results') && request.method === 'POST') {
+    fromHere(request, url);
+    if (naming && naming[2] === 'claim') {
+      const me = await account(request, env, url);
+      return json(await claim(request, env, me, naming[1], await limitedText(request)));
+    }
+    if (naming) return json(await setName(request, env, url, naming[1], await limitedText(request)));
+    return json(await save(request, env, await limitedText(request), 'web', await account(request, env, url)));
+  }
+  if (!get) throw new Refused(405, 'This does not work here.');
+  if (path === '/' && url.search.length > 1) {
+    if (/^SPEEDSYS\//i.test(request.headers.get('User-Agent') || '')) {
+      if (request.method !== 'GET') throw new Refused(405, 'Use GET.');
+      const { id } = await save(request, env, url.search, 'dos');
+      return new Response(`Saved: https://${url.host}/r/${id}\r\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
+    /* A person opened the address: show it, saving is their decision */
+    const code = bare(url.search);
+    if (code) return plain.unsaved(code, decoded(code));
+  }
+  const one = /^\/api\/results\/([0-9a-z]{8})$/.exec(path);
+  if (one) return json(await byId(env, one[1]));
+  if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length }); }
+  if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
+  if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
+  if (path === '/') return plain.home();
+  if (path === '/find') return go('/u/' + encodeURIComponent((url.searchParams.get('name') || '').trim() || '-'));
+  if (path.startsWith('/r/')) {
+    const a = await byId(env, path.slice(3));
+    return plain.saved(a, SpeedsysCode.decode(a.code), secure(request, url), await account(request, env, url));
+  }
+  if (path.startsWith('/u/')) {
+    const page = Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0);
+    return plain.person(await byName(env, path.slice(3), page), page);
+  }
+  const res = await env.ASSETS.fetch(request);
+  if (res.status === 404) throw new Refused(404, 'There is no such page.');
+  return res;
+}
+
+/* Everything that has to do with a login. Never over plain HTTP. */
+async function own(request, env, url) {
+  const path = url.pathname, post = request.method === 'POST';
+  if (!secure(request, url)) {
+    if (post) throw new Refused(403, 'Use HTTPS.');
+    return go(`https://${url.host}${path}${url.search}`);
+  }
+  if (!post) {
+    if (request.method !== 'GET') throw new Refused(405, 'This does not work here.');
+    if (path === '/login') return plain.login(logins(env), inside(url.searchParams.get('to')));
+    if (path.startsWith('/login/')) return login(request, env, url);
+    if (path !== '/me') throw new Refused(404, 'There is no such page.');
+    const me = await account(request, env, url), page = Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0);
+    if (!me) return go('/login');
+    return plain.me(me, inside(url.searchParams.get('to')), me.name ? await mine(env, me, page) : null, page);
+  }
+  /* Every browser that can log in sends Origin */
+  if (request.headers.get('Origin') !== siteOf(url)) throw new Refused(403, 'Use the buttons on this site.');
+  const me = await account(request, env, url), f = new URLSearchParams(await limitedText(request));
+  if (!me) return go('/login');
+  if (path === '/logout') return logout(request, env, url);
+  if (path === '/forget') { await forget(env, me.id); return logout(request, env, url); }
+  if (path === '/me') { await chooseName(env, me, f.get('name') || ''); return go(inside(f.get('to'))); }
+  if (path === '/claim') { await claim(request, env, me, f.get('id') || '', f.get('name') || ''); return go(inside(f.get('to') || `/r/${f.get('id')}`)); }
+  throw new Refused(404, 'There is nothing here.');
+}
+
+/* A login's results, and those somebody sent under the same name without one */
+async function mine(env, me, page) {
+  const { results } = await env.DB.prepare('SELECT id, created, source, cpu, drive FROM results WHERE owner = ? AND hidden = 0 ORDER BY created DESC, id LIMIT ? OFFSET ?')
+    .bind(me.id, PAGE + 1, PAGE * Math.min(1e5, page)).all();
+  const { results: open } = await env.DB.prepare('SELECT id, created, source, cpu, drive FROM results WHERE owner IS NULL AND hidden = 0 AND (name_key = ? OR claim_key = ?) ORDER BY created DESC, id LIMIT ?')
+    .bind(me.name_key, me.name_key, PAGE).all();
+  return { results: results.slice(0, PAGE), more: results.length > PAGE, open };
+}
+
+/* Puts a result under a login's name. One that has a name already needs the same name:
+ * the login's own, or for a private one also the name typed in. The admin page undoes it. */
+async function claim(request, env, me, id, typed) {
+  if (!secure(request, new URL(request.url)) || !me) throw new Refused(401, 'Log in first.');
+  if (!me.name) throw new Refused(409, 'Choose your name first.');
+  if (!(await env.SAVE_LIMIT.limit({ key: visitor(request) })).success) throw new Refused(429, 'Too many at once. Wait a minute.');
+  const n = cleanName(typed), key = n ? n.key : me.name_key;
+  await env.DB.prepare(`UPDATE results SET owner = ?, name = ?, name_key = ?, claim = NULL, claim_key = NULL WHERE id = ? AND hidden = 0 AND owner IS NULL
+    AND (name_key IS NULL OR name_key = ?) AND (claim_key IS NULL OR claim_key IN (?, ?))`).bind(me.id, me.name, me.name_key, id, me.name_key, me.name_key, key).run();
+  const now = await env.DB.prepare('SELECT owner, name FROM results WHERE id = ? AND hidden = 0').bind(id).first();
+  if (!now) throw new Refused(404, 'There is no such result, or it was removed.');
+  if (now.owner === me.id) return { name: me.name, waiting: false, owned: true };
+  throw new Refused(409, now.name ? `This result already has the name ${now.name}.` : 'The sender gave another name. Type the name you gave then.');
+}
+
+/* The forms of the simple pages */
+async function submitted(request, env, url, what) {
+  fromHere(request, url);
+  const f = new URLSearchParams(await limitedText(request, 3 * MAX_CODE + 500)), code = f.get('code') || '';
+  if (what === 'show') {
+    const c = bare(code);
+    if (!c) throw new Refused(400, 'This is not a SPEEDSYS code.');
+    return plain.unsaved(c, decoded(c));
+  }
+  if (what === 'save') return go('/r/' + (await save(request, env, code, 'web', await account(request, env, url))).id);
+  const id = f.get('id') || '';
+  await setName(request, env, url, id, f.get('name') || '');
+  return go('/r/' + encodeURIComponent(id));
+}
+
+/* Another site must not make its visitors submit something. Every newer browser
+ * says with Origin where a form is; old ones only have Referer, or nothing. */
+function fromHere(request, url) {
+  let from = request.headers.get('Origin');
+  if (from === null) try { from = new URL(request.headers.get('Referer')).origin; } catch { return; }
+  if (from !== url.origin) throw new Refused(403, 'Submit results from this site.');
+}
+
+function decoded(code) {
+  try { return SpeedsysCode.decode(code); } catch (e) { throw new Refused(400, `${e.message}.`); }
+}
+
+async function byId(env, id) {
+  const r = await env.DB.prepare('SELECT id, code, created, source, name, claim IS NOT NULL AND name IS NULL AS waiting, owner IS NOT NULL AS owned FROM results WHERE id = ? AND hidden = 0').bind(id).first();
+  if (!r) throw new Refused(404, 'There is no such result, or it was removed.');
+  return { ...r, waiting: !!r.waiting, owned: !!r.owned };
+}
+
+/* The code in an address or in what follows its ? or #, or null. Something may
+ * have been added to it, for example &fbclid=... */
+function bare(text) {
+  try { text = decodeURIComponent(text); } catch { return null; }
+  text = text.replace(/\s+/g, '').toUpperCase();
+  text = text.slice(Math.max(text.lastIndexOf('#'), text.indexOf('?')) + 1).split('&')[0];
+  return /^[0-9A-Z\-$*.:]+$/.test(text) && text.length <= MAX_CODE ? text : null;
+}
+
+async function save(request, env, text, source, me = null) {
+  if (!(await env.SAVE_LIMIT.limit({ key: visitor(request) })).success) throw new Refused(429, 'Too many results at once. Wait a minute.');
+  const code = bare(text);
+  if (!code) throw new Refused(400, 'This is not a SPEEDSYS code.');
+  const r = decoded(code);
+
+  const id = await idOf(code), old = await env.DB.prepare('SELECT code, name, claim, owner, hidden FROM results WHERE id = ?').bind(id).first();
+  if (old) {
+    if (old.code !== code) throw new Refused(409, 'This result can not be saved.');
+    await env.DB.prepare('UPDATE results SET sends = sends + 1 WHERE id = ?').bind(id).run();
+    return { id, isNew: false, name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
+  }
+  const now = Date.now();
+  const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE created > ?').bind(now - 864e5).first();
+  if (n >= MAX_NEW_A_DAY) throw new Refused(503, 'Too many new results today. Try again tomorrow.');
+  await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive, ip, browser, owner, name, name_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET sends = sends + 1')
+    .bind(id, code, now, source, r.cpu.name + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''), r.disk ? r.disk.model : '',
+      request.headers.get('CF-Connecting-IP') || '', (request.headers.get('User-Agent') || '').slice(0, 300),
+      me && me.name ? me.id : null, me ? me.name : null, me ? me.name_key : null).run();
+  return { id, isNew: true, name: me ? me.name : null, waiting: false, owned: !!(me && me.name) };
+}
+
+/* The first name stays, or else anybody could take over a result. Only the admin page removes one.
+ * One sent over plain HTTP is kept, but only shown on the admin page: it becomes public when
+ * its owner logs in over HTTPS and claims the result. Until then nobody else can name the
+ * result either. A name that belongs to a login can only be used by claiming. */
+async function setName(request, env, url, id, text) {
+  if (!(await env.SAVE_LIMIT.limit({ key: visitor(request) })).success) throw new Refused(429, 'Too many at once. Wait a minute.');
+  const n = goodName(text);
+  const free = 'WHERE id = ? AND name IS NULL AND claim IS NULL AND hidden = 0';
+  if (secure(request, url)) await env.DB.prepare(`UPDATE results SET name = ?, name_key = ? ${free} AND NOT EXISTS (SELECT 1 FROM accounts WHERE name_key = ?)`).bind(n.name, n.key, id, n.key).run();
+  else await env.DB.prepare(`UPDATE results SET claim = ?, claim_key = ? ${free}`).bind(n.name, n.key, id).run();
+  const now = await env.DB.prepare('SELECT name, name_key, claim, owner FROM results WHERE id = ? AND hidden = 0').bind(id).first();
+  if (!now) throw new Refused(404, 'There is no such result, or it was removed.');
+  if (!now.name) {
+    if (!now.claim) throw new Refused(409, 'This name belongs to somebody with a login. If it is yours, log in.');
+    if (secure(request, url)) throw new Refused(409, 'The sender already gave a name. It is not public until they log in and claim the result.');
+    return { name: null, waiting: true };
+  }
+  if (now.name_key !== n.key) throw new Refused(409, `This result already has the name ${now.name}.`);
+  return { name: now.name, waiting: false, owned: !!now.owner };
+}
+
+async function byName(env, text, page) {
+  let n = null;
+  try { n = cleanName(decodeURIComponent(text)); } catch { /* not a name */ }
+  const from = PAGE * Math.min(1e5, Math.max(0, parseInt(page, 10) || 0));
+  /* When a login has the name, results others sent under it before are left out */
+  const has = n && await env.DB.prepare('SELECT id FROM accounts WHERE name_key = ?').bind(n.key).first();
+  const { results } = n ? await env.DB.prepare('SELECT id, created, source, cpu, drive, name FROM results WHERE name_key = ? AND (? IS NULL OR owner = ?) AND hidden = 0 ORDER BY created DESC, id LIMIT ? OFFSET ?')
+    .bind(n.key, has ? has.id : null, has ? has.id : null, PAGE + 1, from).all() : { results: [] };
+  if (!results.length) throw new Refused(404, 'There are no results under this name.');
+  return { name: results[0].name, owned: !!has, more: results.length > PAGE, results: results.slice(0, PAGE).map(({ name, ...r }) => r) };
+}
+
+/* 8 characters, 40 bits, without the letters that look like digits */
+async function idOf(code) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)));
+  return Array.from(h.slice(0, 8), x => '0123456789abcdefghjkmnpqrstvwxyz'[x & 31]).join('');
+}
+
+async function limitedText(request, max = MAX_CODE + 200) {
+  const parts = [];
+  let n = 0;
+  if (request.body) for await (const p of request.body) {
+    n += p.length;
+    if (n > max) throw new Refused(413, 'This is too long for a SPEEDSYS code.');
+    parts.push(p);
+  }
+  return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+}
+
+function json(value, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+}

@@ -4,7 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
-import { VENDORS, controller, module } from './text.js';
+import { VENDORS, controller, module, steps } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -69,14 +69,20 @@ export function views(kit) {
   function memory(r) {
     const m = r.memory;
     if (!m) return null;
-    /* A text report has no graphs, and the caches by their level */
+    /* A text report has no speeds by block size, only one for each cache level */
     const x = (m.blockKB || []).map(size), sets = [['', 'Without MMX'], ['MMX', 'With MMX']].filter(([k]) => ['read', 'write', 'move'].some(n => m[n + k]));
     const kinds = [['read', 'Reading', 'yellow'], ['write', 'Writing', 'blue'], ['move', 'Moving', 'green']];
     const max = m.blockKB && Math.max(1, ...sets.flatMap(([k]) => kinds.map(([n]) => m[n + k]?.max ?? 0)));  /* the same scale in both */
+    const simple = steps(r), top = simple && Math.max(1, ...Object.values(simple.kinds).flat());
+    /* Three points for each step, so that its name is in the middle */
+    const stair = k => lineChart({ x: simple.names.flatMap(t => [t, t, t]), places: simple.names.flatMap((_, i, a) => [i, i + .5, i + 1].map(p => p / a.length)), ticks: simple.names.map((t, i) => [i * 3 + 1, t]), unit: 'MB/s', max: top, table: false,
+      label: 'Speed of each cache level and the memory', series: [...kinds, ['average', 'Average', 'yellow']].filter(([n]) => simple.kinds[n + k]).map(([n, name, key]) => ({ name, key, points: simple.kinds[n + k].flatMap(v => [v, v, v]) })) });
+    const stairs = simple && [['', 'Without MMX'], ['MMX', 'With MMX']].filter(([k]) => Object.keys(simple.kinds).some(n => n.endsWith('MMX') === !!k));
     return card(m.blockKB ? 'Memory speed by block size' : 'Memory speed', 5,
       m.blockKB && el('div', { className: 'stack' }, sets.map(([k, title]) => el('div', {},
         sets.length > 1 && el('h3', {}, title),
         lineChart({ x, places: m.blockKB.map(kb => Math.log2(kb / m.blockKB[0]) / Math.log2(m.blockKB.at(-1) / m.blockKB[0])), ticks: x.map((t, i) => [i, t]).filter(([i]) => Math.log2(m.blockKB[i] / m.blockKB[0]) % 2 === 0), unit: 'MB/s', max, label: 'Memory speed by block size', series: kinds.filter(([n]) => m[n + k]).map(([n, name, key]) => ({ name, key, points: m[n + k].points })) })))),
+      simple && el('div', { className: 'stack' }, stairs.map(([k, title]) => el('div', {}, stairs.length > 1 && el('h3', {}, title), stair(k)))),
       el('div', { className: 'scroll' }, el('table', {},
         el('thead', {}, el('tr', {}, el('th', {}, 'MB/s'), m.levels ? m.levels.map(n => el('th', {}, `Cache level ${n}`)) : m.cacheBlocksKB.map(kb => el('th', {}, `Cached, ${size(kb)}`)), el('th', {}, 'Memory'))),
         el('tbody', {}, m.average || m.averageMMX ? [m.average || m.averageMMX].map(a => el('tr', {}, el('td', {}, m.averageMMX ? 'MMX average' : 'Average'), a.cache.map(v => el('td', {}, fmt(v, 2))), el('td', {}, fmt(a.memory, 2)))) : sets.flatMap(([k]) => kinds.map(([n, name]) => el('tr', {}, el('td', {}, k ? `MMX ${name}` : name),

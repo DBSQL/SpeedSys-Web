@@ -26,7 +26,8 @@ function el(tag, props, ...kids) {
 const card = (title, order, ...kids) => new Html(`<hr>\n<h2><font color="#55ffff">${esc(title)}</font></h2>\n${put(kids)}\n`);
 const list = rows => el('table', {}, rows.map(([k, ...v]) => el('tr', {}, el('td', {}, k), el('td', {}, ': ', v))));
 /* The numbers of a graph, at most 11 lines of them */
-function lineChart({ x, unit, max, series }) {
+function lineChart({ x, unit, max, series, table = true }) {
+  if (!table) return '';   /* they are on the page anyway */
   const n = Math.min(x.length, 11), at = Array.from({ length: n }, (_, i) => Math.round(i * (x.length - 1) / (n - 1 || 1)));
   return new Html(`<br>${el('table', {}, el('tr', {}, el('th', {}, unit), series.map(s => el('th', {}, s.name))),
     at.map(i => el('tr', {}, el('td', {}, x[i]), series.map(s => el('td', {}, fmt(s.points[i], max < 100 ? 2 : 0))))))}<br>\n`);
@@ -88,7 +89,7 @@ function sender(a, isSecure, me) {
 /* With the picture that chats and message boards show for a link */
 export function saved(a, r, isSecure, me, host) {
   const address = `https://${host}/r/${a.id}`, meta = (k, v) => `<meta property="og:${k}" content="${esc(v)}">`, v = view.result(r);
-  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n${a.mine ? `<form method="post" action="/emulated"><p>${field('id', a.id)}${check(a.said)} ${button('Save')}</p></form>\n` : ''}<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>`,
+  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>`,
     [meta('title', `${v.name} - ${TITLE}`), meta('description', v.line), meta('url', address), meta('image', `${address}.png`), meta('image:width', 640), meta('image:height', 480), '<meta name="twitter:card" content="summary_large_image">'].join(''));
 }
 

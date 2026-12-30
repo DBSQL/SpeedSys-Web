@@ -22,8 +22,9 @@ function niceStep(max) {
   return p * [1, 2, 2.5, 5, 10].find(m => m * p >= raw * .999);
 }
 
-/* places: where each x is, from 0 to 1, if they are not evenly spaced */
-export function lineChart({ x, places, ticks, unit, max, label, series }) {
+/* table: false if the numbers are on the page anyway.
+ * places: where each x is, from 0 to 1, if they are not evenly spaced */
+export function lineChart({ x, places, ticks, unit, max, label, series, table = true }) {
   const digits = max < 100 ? 1 : 0, step = niceStep(max), top = Math.ceil(max / step - 1e-9) * step;
   const H = 230, T = 10, B = 24, n = x.length;
   const key = s => el('span', { className: `key ${s.key}` });
@@ -80,7 +81,7 @@ export function lineChart({ x, places, ticks, unit, max, label, series }) {
   return el('div', {},
     el('div', { className: 'legend' }, series.map(s => el('span', {}, key(s), s.name)), el('span', {}, `in ${unit}`)),
     box,
-    el('details', {}, el('summary', {}, 'Show the numbers'), el('div', { className: 'scroll' }, el('table', {},
+    table && el('details', {}, el('summary', {}, 'Show the numbers'), el('div', { className: 'scroll' }, el('table', {},
       el('thead', {}, el('tr', {}, el('th', {}, ''), series.map(s => el('th', {}, `${s.name}, ${unit}`)))),
       el('tbody', {}, x.map((t, i) => el('tr', {}, el('td', {}, t), series.map(s => el('td', {}, fmt(s.points[i], digits + 1))))))))));
 }

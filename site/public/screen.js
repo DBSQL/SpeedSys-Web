@@ -2,7 +2,7 @@
  * letters of 6 x 8 dots, but drawn sharp in every size. Every text is set as text. */
 import { svg } from './chart.js';
 import { DRIVES, PROCESSORS, WIDE, labels, place, scale } from './marks.js';
-import { average, kbs, levels, mb, modes, notes } from './text.js';
+import { average, kbs, levels, mb, modes, notes, steps } from './text.js';
 
 const has = v => v !== null && v !== undefined;
 const step = max => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].find(s => s * p >= max * .999) * p; };
@@ -82,24 +82,26 @@ export function screen(r, address = '', make = svg) {
       ['magenta', 'Buffered read speed', has(d.bufferedRead) && kbs(d.bufferedRead)], ['brown', 'Linear verify speed', d.verifyMeaningless ? 'not meaningful' : has(d.verify.average) && kbs(d.verify.average)],
       ['yellow', 'Linear read speed', has(d.read.average) && kbs(d.read.average)], ['lgray', 'Linear write speed', has(d.write.average) && kbs(d.write.average)]]
       .filter(l => l[2]).forEach(([color, k, v], i) => { text(318, 32 + i * 8, k, color); text(456, 32 + i * 8, ':', color); text(564, 32 + i * 8, v, color, true); });
-    if (graphs.length) { text(318, 261, 'Start of the drive'); text(618, 261, 'End   (KB/s)', 'white', true); } else text(318, 261, r.picture ? 'The graph could not be read' : 'A text report has no graphs');
+    if (graphs.length) { text(318, 261, 'Start of the drive'); text(618, 261, 'End   (KB/s)', 'white', true); } else text(318, 261, r.picture ? 'The graph could not be read' : 'A text report has no drive graph');
   } else text(318, 16, 'No drive was tested');
 
   /* The memory: SPEEDSYS's graph has 25 dots for each doubling of the block, from 4 KB */
   frame(372, 280, 622, 472);
   const m = r.memory;
   if (m) {
-    const kinds = [['yellow', 'Reading', 'read'], ['blue', 'Writing', 'write'], ['green', 'Moving', 'move'], ['brown', 'MMX read', 'readMMX'], ['lgray', 'MMX write', 'writeMMX'], ['magenta', 'MMX move', 'moveMMX']].filter(([, , k]) => m[k]);
+    const simple = steps(r), wide = simple && 249 / simple.names.length;
+    const kinds = [['yellow', 'Reading', 'read'], ['blue', 'Writing', 'write'], ['green', 'Moving', 'move'], ['brown', 'MMX read', 'readMMX'], ['lgray', 'MMX write', 'writeMMX'], ['magenta', 'MMX move', 'moveMMX'], ['yellow', 'Average', 'average'], ['yellow', 'MMX average', 'averageMMX']].filter(([, , k]) => simple ? simple.kinds[k] : m[k] && m[k].points);
     const of = x => m.averageMMX ? x(m.averageMMX) : average(m, x);
-    const curves = m.blockKB ? kinds.map(([color, , k]) => [color, m[k].points]) : [], start = m.blockKB ? m.blockKB[0] : 4;
+    const curves = m.blockKB ? kinds.map(([color, , k]) => [color, m[k].points]) : simple ? kinds.map(([color, , k]) => [color, simple.kinds[k].flatMap(v => [v, v])]) : [], start = m.blockKB ? m.blockKB[0] : 4;
     const speeds = [...levels(r).map((l, i) => [`Cache level ${l}${m.cacheBlocksKB && r.cacheKB[l - 1] ? ` (${r.cacheKB[l - 1]} KB)` : ''}`, of(s => s.cache[i])]), [m.averageMMX ? 'MMX throughput' : 'Memory throughput', of(s => s.memory)]].filter(l => has(l[1]));
-    if (curves.length) plot(373, 281, 622, 463, step(Math.max(1, ...curves.flatMap(g => g[1])) / 3.1), 32, [50, 100, 150, 200].map(i => 373 + i), i => 373 + 24.9 * Math.log2(m.blockKB[i] / start), curves, 292 + speeds.length * 8);
-    text(379, 284, 'Results testing memory-timing'); text(618, 284, '(MB/s)', 'white', true);
+    if (curves.length) plot(373, 281, 622, 463, step(Math.max(1, ...curves.flatMap(g => g[1])) / 3.1), 32, simple ? simple.names.slice(1).map((_, i) => 373 + (i + 1) * wide) : [50, 100, 150, 200].map(i => 373 + i), i => simple ? 373 + (i + 1 >> 1) * wide : 373 + 24.9 * Math.log2(m.blockKB[i] / start), curves, 292 + speeds.length * 8);
+    text(379, 284, simple ? 'Speed of each cache level' : 'Results testing memory-timing'); text(618, 284, '(MB/s)', 'white', true);
     speeds.forEach(([k, v], i) => { text(379, 292 + i * 8, k); text(520, 292 + i * 8, `- ${v.toFixed(2)} MB/s`); });
     if (curves.length) {
       const y = 300 + speeds.length * 8, half = Math.ceil(kinds.length / 2);
       kinds.forEach(([color, name], i) => { const col = kinds.length > 3 && i >= half ? 0 : 1, line = y + (kinds.length > 3 ? i % half : i) * 8; add('path', { d: `M${438 + col * 84} ${line + 3.5}h12`, class: `curve c-${color}` }); text(454 + col * 84, line, name); });
-      [[`${short(start)} KB`, 379], [short(start * 4), 423], [short(start * 16), 473], [short(start * 64), 523], [short(start * 256), 573]].forEach(([t, px], i) => text(i ? px - t.length * 3 : px, 464, t)); text(620, 464, short(start * 1024), 'white', true);
+      if (simple) simple.names.forEach((t, i) => text(Math.round(373 + (i + .5) * wide - t.length * 3), 464, t));
+      else [[`${short(start)} KB`, 379], [short(start * 4), 423], [short(start * 16), 473], [short(start * 64), 523], [short(start * 256), 573]].forEach(([t, px], i) => text(i ? px - t.length * 3 : px, 464, t)); if (!simple) text(620, 464, short(start * 1024), 'white', true);
     }
   } else text(379, 284, 'The memory was not tested');
   return root;

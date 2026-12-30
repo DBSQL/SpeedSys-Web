@@ -459,7 +459,7 @@ group('emulators', async () => {
   ok('not from another site', (await go(`/api/results/${real.id}/emulated`, '1', ann, { Origin: 'https://example.org' })).status === 403);
   await go('/api/results?emulated=1', machine({ index: 40 })); await go('/api/results?emulated=1', machine({ index: 40 }), bob); ok('sending it again changes nothing for others', (await go('/api/results/' + real.id)).said === false);
   ok('the owner sets it', (await say(real.id, '1', ann)).said === true && (await go('/r/' + real.id)).text.includes(word));
-  ok('the form of the simple page', (await go('/r/' + real.id, undefined, ann)).text.includes('action="/emulated"') && !(await go('/r/' + real.id, undefined, bob)).text.includes('action="/emulated"') && (await go('/emulated', form({ id: real.id }), ann)).to === '/r/' + real.id && !/mulated,/.test((await go('/r/' + real.id)).text));
+  ok('no box on a saved result', !(await go('/r/' + real.id, undefined, ann)).text.includes('action="/emulated"') && !(await go('/r/' + real.id, undefined, bob)).text.includes('action="/emulated"') && (await go('/emulated', form({ id: real.id }), ann)).to === '/r/' + real.id && !/mulated,/.test((await go('/r/' + real.id)).text));
   ok('sending it again without the word keeps it', (await go('/api/results', machine({ index: 50, chipset: 'TOLD' }), ann)).said === true);
 
   /* the admin page overrules */
@@ -509,7 +509,17 @@ group('limit', async ({ dos }) => {
       ...all.map(b => a !== b && up(a) === up(b) && ((a.row === b.row && a.x <= b.x && last(a) + .5 > b.x) || (out(a) > out(b) && a.at > b.x - .1 && a.at < last(b))) && `${a.name} / ${b.name}`)]).filter(Boolean);
     ok(`graduations, ${name} to ${end}, ${size.columns} columns`, !bad.length, bad.join('; '));
   }
-  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2800, 9000].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,2800');
+  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 48602.38, 90000].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,56000,56000,56000');
+  ok('the scales of processors', [669, 671, 2679, 2681, 90000].map(v => scale(PROCESSORS, v).end).join() === '700,2800,2800,11200,11200');
+  ok('the SanDisk is on the largest scale only', DRIVES.filter(([, m]) => m.some(x => /^SanDisk/.test(x[0]))).map(([e]) => e).join() === '56000');
+  /* The same drives everywhere: wide, narrow, the simple page and the picture */
+  { const { screen } = await import('../public/screen.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+    for (const [index, names] of [[2767.43, ['QFB lct10', 'Maxtor D740X']], [48602.38, ['QFB lct10', 'Maxtor D740X', 'SanDisk SSD P4']]]) {
+      const r = decode(codes['f_ok.txt']); r.cpu.benchmark = null; r.disk.index = index; const said = [];
+      screen(r, '', (tag, a, ...k) => { if (tag === 'text') said.push(...k); return { append() {} }; });
+      const wide = said.filter(t => /\(\d.* GB\)$/.test(t)).map(t => t.replace(/\(.*/, '')).sort().join(), narrow = labels(scale(DRIVES, index), NARROW).map(m => m.name).sort().join(), want = [...names].sort().join();
+      ok(`the drives at ${index}`, wide === want && narrow === want && said.includes(index.toFixed(2)), wide + ' / ' + narrow);
+    } }
 }
 
 /* The controller of the boot drive */
@@ -533,6 +543,15 @@ group('limit', async ({ dos }) => {
     ok(`memory graph, ${f}`, mem.length === (graphs || (r.memory?.readMMX ? 2 : 1)) && mem.every(c => c.x.length === n && c.places.length === n && c.places[0] === 0 && c.places.at(-1) === 1 && c.places.every((p, i) => !i || p > c.places[i - 1]) && c.series.every(s => s.points.length === n) && new Set(c.x).size === n
       && c.ticks.map(([i, x]) => x).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB'), JSON.stringify(mem[0]?.ticks));
   }
+}
+/* The simple memory graph of a text report: a step for each cache level */
+{ const { steps } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  const r = parse(clean(report())), s = steps(r), charts = [], none = () => null; ok('steps: names and speeds', s && s.names.at(-1) === 'Memory' && s.names.length === r.memory.levels.length + 1 && s.kinds.read.join() === [...r.memory.read.cache, r.memory.read.memory].join(), JSON.stringify(s));
+  views({ el: none, card: none, list: none, bar: none, lineChart: c => { charts.push(c); } }).result(r); const c = charts.filter(c => /cache level/.test(c.label));
+  ok('steps: the chart', c.length === (r.memory.readMMX ? 2 : 1) && c.every(c => c.places[0] === 0 && c.places.at(-1) === 1 && c.series.length === 3 && c.series.every(p => p.points.length === c.x.length) && c.table === false), JSON.stringify(c[0]));
+  let t = ''; const make = (tag, a, ...k) => { t += JSON.stringify(a) + k.filter(x => typeof x === 'string').join(); return { append() {} }; }; screen(r, '', make); ok('steps: the screen', /Speed of each cache level/.test(t) && !/NaN|undefined/.test(t) && !/4096/.test(t), t.match(/.*(NaN|undefined).{40}/)?.[0]);
+  ok('steps: not with measured block sizes', steps(decode(codes['n_41.txt'])) === null && steps(parse(clean(report().replace(/.*Cache Level.*\n/g, '')))) === null);
+  { const a = parse(clean(report())); a.cacheKB = [16, null, null]; a.mbCache = { kb: 256 }; a.memory = { levels: [1, 2], average: { cache: [74, 42], memory: 18 } }; ok('steps: sizes', steps(a).names.join() === 'L1 16 KB,L2 256 KB,Memory', steps(a).names.join()); }
 }
 /* Pictures of the screen */
 { const { fromColors, fromPicture, isPcx, texts, unpack } = await import('../public/pcx.js'), file = n => new Uint8Array(readFileSync(at('pictures/' + n + '.pcx')));

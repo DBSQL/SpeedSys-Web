@@ -24,7 +24,8 @@ the start page can look a name up. The first name stays; only the admin page can
 - With a line `Result code:` near the end, followed by the code in lines of at most 75 characters and
   an empty line: only the code counts, so the report is the same result as the QR code. If the code is damaged, the report is refused.
 - Without it, nobody can tell if the values were changed. The result is marked so, and the lists say
-  "Report, not verified". There are no graphs, as a report has no values for them.
+  "Report, not verified". It has no drive graph, as a report has no values for it. The memory
+  graph is a simple one: a step for each cache level and the memory, equally wide (`steps` in `public/text.js`).
 
 Of a report without a code only the lines known to `report.js` are saved. Serial numbers (drive, memory, processor),
 the computer's and the user's name, comments and the date never leave the browser. Old browsers send the whole
@@ -78,7 +79,7 @@ A result can have a tag, on its page, in the lists, the search and the pictures:
 |---|---|
 | Emulated (86Box) | The machine showed it: `r.emulator` of the decoder, or the line `Emulator` of a text report |
 | Possibly emulated | Only a guess from the memory timing |
-| Emulated, says the submitter | The box "This ran in an emulator or virtual machine" at submitting. A result's owner can change it later on its page; for others with the same code the box does nothing |
+| Emulated, says the submitter | The box "This ran in an emulator or virtual machine" at submitting. A result's owner can add it by submitting the same code again; only the admin page can remove it. For others with the same code the box does nothing |
 | Emulated | Marked on the admin page |
 
 What the machine showed goes before what the sender says, and the sender before a guess. The admin page overrules all: "Mark as emulated",

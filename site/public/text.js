@@ -9,6 +9,17 @@ export const mb = v => v >= 1024 ? `${n(v / 1024, 2)} GB` : `${v} MB`;
 export const average = (m, x) => { if (m.average) return x(m.average) ?? null; if (!m.read || m.averageMMX) return null; const a = ['read', 'write', 'move'].map(k => x(m[k])); return a.every(has) ? (a[0] + a[1] + a[2]) / 3 : null; };
 const way = m => m === 'write-through' ? ' WT' : m === 'write-back' ? ' WB' : m ? ` ${m}` : '';
 
+/* A simple memory graph for results without speeds by block size: one step for each cache level and one for the
+ * memory, all equally wide, because reports often don't tell a cache's size. Null if there is nothing to draw. */
+export function steps(r) {
+  const m = r.memory;
+  if (!m || m.blockKB || !m.levels || !m.levels.length) return null;
+  const last = Math.max(...m.levels), kb = l => r.cacheKB[l - 1] || (l === last && l > 1 && r.mbCache ? r.mbCache.kb : null);
+  const names = m.levels.map(l => `L${l}${kb(l) ? ` ${kb(l) < 1024 ? `${kb(l)} KB` : `${+(kb(l) / 1024).toFixed(1)} MB`}` : ''}`);
+  const kinds = Object.fromEntries(['read', 'write', 'move', 'readMMX', 'writeMMX', 'moveMMX', 'average', 'averageMMX'].filter(k => m[k]).map(k => [k, [...m[k].cache, m[k].memory]]).filter(([, v]) => v.length === names.length + 1 && v.every(has)));
+  return Object.keys(kinds).length ? { names: [...names, 'Memory'], kinds } : null;
+}
+
 /* The level of each cached block in the memory test. 1 or 2 KB of L1 don't show in blocks from 4 KB */
 export function levels(r) {
   const m = r.memory, first = r.cacheKB[0] !== null && r.cacheKB[0] < 4 ? 2 : 1;

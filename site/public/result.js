@@ -90,17 +90,17 @@ async function whoAmI() {
   return { in: false, name: null, logins: 0 };
 }
 
-function sender(id, { name, waiting, owned, mine, said }, me) {
+function sender(id, { name, waiting, owned }, me) {
   /* A login works only over HTTPS */
   const to = (path, text) => el('a', { href: (isSecureContext ? '' : `https://${location.host}`) + path }, text);
   const login = !me.logins || me.name ? null : me.in ? el('p', { className: 'soft' }, to(`/me?to=/r/${id}`, 'Choose your name'), ' to claim it.')
     : el('p', { className: 'soft' }, to(`/login?to=/r/${id}`, 'Log in'), ' to claim it and to keep your name for you alone.');
   if (name) {
     const maybe = !owned && me.name && me.name.toLowerCase() === name.toLowerCase();
-    return el('div', { className: 'by' }, el('p', {}, 'Sent by ', el('a', { href: `/u/${encodeURIComponent(name)}` }, name), !owned && ' (not confirmed)'), maybe && claim(id, me, '', false, 'This is mine', said), mine && ownWord(id, said));
+    return el('div', { className: 'by' }, el('p', {}, 'Sent by ', el('a', { href: `/u/${encodeURIComponent(name)}` }, name), !owned && ' (not confirmed)'), maybe && claim(id, me, '', false, 'This is mine'));
   }
-  if (waiting) return el('div', { className: 'by' }, el('p', {}, WAITING), me.name ? claim(id, me, ASK_OLD, true, 'Claim it', said) : login);
-  if (me.name) return el('div', { className: 'by' }, claim(id, me, 'Is it yours?', false, `Put it under ${me.name}`, said));
+  if (waiting) return el('div', { className: 'by' }, el('p', {}, WAITING), me.name ? claim(id, me, ASK_OLD, true, 'Claim it') : login);
+  if (me.name) return el('div', { className: 'by' }, claim(id, me, 'Is it yours?', false, `Put it under ${me.name}`));
   const box = el('input', { id: 'name', maxLength: 30, autocomplete: 'nickname', spellcheck: false }), bad = el('p', { role: 'alert', className: 't-yellow' });
   try { box.value = localStorage.getItem('name') || ''; } catch { /* not allowed here */ }
   const button = el('button', { type: 'submit' }, 'Save the name');
@@ -120,7 +120,7 @@ function sender(id, { name, waiting, owned, mine, said }, me) {
 }
 
 /* Puts a result under the name of who is logged in; typed: also ask for the name given then */
-function claim(id, me, ask, typed, label, isSaid = false) {
+function claim(id, me, ask, typed, label) {
   const box = typed && el('input', { id: 'name', maxLength: 30, spellcheck: false }), bad = el('p', { role: 'alert', className: 't-yellow' }), button = el('button', { type: 'submit' }, label);
   const form = el('form', {}, ask && el(typed ? 'label' : 'p', typed ? { htmlFor: 'name' } : {}, ask), el('div', { className: 'ask' }, box, button), bad);
   form.onsubmit = async e => {
@@ -128,25 +128,14 @@ function claim(id, me, ask, typed, label, isSaid = false) {
     try {
       const res = await fetch(`/api/results/${id}/claim`, { method: 'POST', body: typed ? box.value : '' }), a = await res.json();
       if (!res.ok) throw new Error(a.error);
-      form.closest('.by').replaceWith(sender(id, { ...a, said: isSaid }, me));
+      form.closest('.by').replaceWith(sender(id, a, me));
     } catch (x) { bad.textContent = x instanceof TypeError ? 'The server can not be reached.' : x.message; button.disabled = false; }
   };
   return form;
 }
 
-/* The box to say that it was an emulator: before submitting, and later for the owner */
-const emulated = (on, change) => { const box = el('input', { type: 'checkbox', checked: on, onchange: change }); return { box, all: el('p', {}, el('label', {}, box, ` ${ASK_EMULATED}`)) }; };
-function ownWord(id, said) {
-  const bad = el('p', { role: 'alert', className: 't-yellow' }), { box, all } = emulated(said, async () => {
-    box.disabled = true; bad.textContent = '';
-    try {
-      const res = await fetch(`/api/results/${id}/emulated`, { method: 'POST', body: box.checked ? '1' : '0' }), a = await res.json();
-      if (!res.ok) throw new Error(a.error);
-      location.reload();   /* the tag is on every display */
-    } catch (x) { bad.textContent = x instanceof TypeError ? 'The server can not be reached.' : x.message; box.checked = !box.checked; box.disabled = false; }
-  });
-  return el('div', {}, all, bad);
-}
+/* The box to say that it was an emulator, before submitting */
+const emulated = () => { const box = el('input', { type: 'checkbox' }); return { box, all: el('p', {}, el('label', {}, box, ` ${ASK_EMULATED}`)) }; };
 
 async function person(text) {
   let page = 0, body;
@@ -202,7 +191,7 @@ async function dots(file) {
   return fromColors(pen.getImageData(0, 0, canvas.width, canvas.height).data, width, height);
 }
 function unsaved(code, r) {
-  const button = el('button', { type: 'button', className: 'main' }, 'Submit'), text = el('p', { role: 'status' }, NOTICE), said = emulated(false);
+  const button = el('button', { type: 'button', className: 'main' }, 'Submit'), text = el('p', { role: 'status' }, NOTICE), said = emulated();
   const bar = el('div', { className: 'card save' }, text, said.all, button);
   button.onclick = async () => {
     button.disabled = true; text.textContent = 'Sending...';

@@ -73,6 +73,15 @@ export const DRIVES = [
     ['IBM DTLA 307030', 788, 18, 2, 11, 3],
     ['Maxtor D740X', 950, 21, 0, 17, 2],
   ]],
+  [11200, [
+    ['QFB lct10(13.99 GB)', 440, 4, 2, 3, 3],
+    ['Maxtor D740X(37.28 GB)', 950, 7, 1, 5, 2],
+  ]],
+  [56000, [
+    ['QFB lct10(13.99 GB)', 440, 2, 2, 2, 3],
+    ['Maxtor D740X(37.28 GB)', 950, 3, 1, 2, 2],
+    ['SanDisk SSD P4(16 GB)', 48602, 36, 1, 30, 2],
+  ]],
 ];
 
 /* Where a value is on the bar, in columns. The bar has a little room at both ends. */

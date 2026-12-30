@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const at = p => new URL(p, import.meta.url), SHORT = { '8086': 'Intel', '1106': 'VIA', '1039': 'SiS', '10B9': 'ALi', '1022': 'AMD', '1002': 'ATI', '105A': 'Promise', '1095': 'CMD', '1103': 'HighPoint', '9004': 'Adaptec', '9005': 'Adaptec',
   '1000': 'NCR/LSI', '1045': 'OPTi', '10AD': 'Winbond', '1060': 'UMC', '104B': 'BusLogic', '1077': 'QLogic', '1078': 'Cyrix', '10DE': 'NVIDIA', '1191': 'Artop/Acard', '1283': 'ITE', '1055': 'SMSC', '1066': 'PicoPower', '1042': 'PC Tech', '1080': 'Contaq/Cypress', '1166': 'ServerWorks' };
 let vendor = null, name = '';
-const out = {}, hex = (lo, hi) => (parseInt(hi, 16) << 8 | parseInt(lo, 16)).toString(16).toUpperCase().padStart(4, '0');
+/* Cards that SPEEDSYS's own additions name, not yet in that file */
+const out = { '105A3D75': 'Promise PDC20775 SATAII150 TX2plus' }, hex = (lo, hi) => (parseInt(hi, 16) << 8 | parseInt(lo, 16)).toString(16).toUpperCase().padStart(4, '0');
 for (const l of readFileSync(at('../../src/PCIDEV.ASM'), 'latin1').split(/\r?\n/)) {
   const m = /^(?:PCIDevData\d )?DB ((?:0?[0-9A-F]{2}h,)+)'(.*)'\s*$/i.exec(l);
   if (!m) continue;

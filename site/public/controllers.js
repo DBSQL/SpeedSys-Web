@@ -90,6 +90,7 @@ export const CONTROLLERS = {
   '105A3371': "Promise PDC20371(??) FastTrak SATA150 TX2plus",
   '105A3375': "Promise PDC20375(??) FastTrak SATA150 TX2plus",
   '105A3376': "Promise PDC20376 FastTrak 376 SATA/RAID",
+  '105A3D75': "Promise PDC20775 SATAII150 TX2plus",
   '105A4D30': "Promise PDC20267 FastTrack100 EIDE",
   '105A4D33': "Promise PDC20246 FastTrak (Ultra33) EIDE",
   '105A4D38': "Promise PDC20262 FastTrak66 EIDE",

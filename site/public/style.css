@@ -86,7 +86,7 @@ summary { cursor: pointer; color: var(--green); padding: 6px 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .key { display: inline-block; width: 18px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
 .yellow { stroke: var(--yellow); border-color: var(--yellow); } .blue { stroke: var(--blue); border-color: var(--blue); } .green { stroke: var(--green); border-color: var(--green); }
-.brown { stroke: var(--brown); border-color: var(--brown); } .gray { stroke: var(--gray); border-color: var(--gray); }
+.brown { stroke: var(--brown); border-color: var(--brown); } .gray { stroke: var(--gray); border-color: var(--gray); } .dgreen { stroke: var(--dgreen); border-color: var(--dgreen); }
 circle { fill: var(--black); stroke-width: 2; }
 .tip { position: absolute; top: 0; pointer-events: none; background: var(--black); border: 1px solid var(--cyan); padding: 4px 8px; font-size: .88rem; white-space: nowrap; }
 .tip b { font-weight: 400; }

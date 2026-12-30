@@ -1,9 +1,9 @@
 /* Finding results by what is in them, charts of the averages, and how one result
  * compares with the others. The table facts has what this needs, read from the codes. */
 import { judged, tag } from '../public/emulator.js';
-import { average, controller, module, pciControllers } from '../public/text.js';
+import { average, controller, module, pciControllers, storage, videoCard } from '../public/text.js';
 
-const VERSION = 2;        /* add 1 when factsOf() changes: then every result is read again */
+const VERSION = 3;        /* add 1 when factsOf() changes: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
 export const FOUND = 50;  /* results on a page */
@@ -25,13 +25,13 @@ export function factsOf(r) {
   const c = r.cpu, d = r.disk, m = r.memory;
   const some = v => v > 0 && Number.isFinite(v) ? v : null;
   const f = {
-    cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(r.videoCard), drive: d ? plain(d.model) : '',
+    cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(videoCard(r)), drive: d ? plain(d.model) : '',
     storage: plain(r.disk && controller(r) || pciControllers(r).join(' / ')),
     cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
-  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, f.video, f.drive, f.storage, plain(r.bios), plain(r.os), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
+  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, f.video, f.drive, f.storage, plain(r.bios), plain(r.os), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
   return f;
 }
 

@@ -2,7 +2,7 @@
  * letters of 6 x 8 dots, but drawn sharp in every size. Every text is set as text. */
 import { svg } from './chart.js';
 import { DRIVES, PROCESSORS, WIDE, labels, place, scale } from './marks.js';
-import { average, clock, controller, kbs, levels, mb, modes, notes, steps, videoWrites } from './text.js';
+import { average, clock, controller, kbs, levels, mb, modes, notes, steps, storage, videoCard, videoMemory, videoWrites } from './text.js';
 
 const has = v => v !== null && v !== undefined;
 const step = max => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].find(s => s * p >= max * .999) * p; };
@@ -25,18 +25,18 @@ export function screen(r, address = '', make = svg) {
   root.append(make('rect', { x: 616 - r.version.length * 6 - 28, y: 0, width: r.version.length * 6 + 32, height: 8, class: 'black' })); text(616, 0, `Ver ${r.version}`, 'white', true);
   if (address) { add('rect', { x: 14, y: 0, width: address.length * 6 + 8, height: 8, class: 'black' }); text(18, 0, address, 'green'); }
 
-  /* The boxes on the left: processor, mainboard, video, storage, ROMs. A line is [label, value, colour, more, its colour, where the : is] */
-  const val = k => (x.system.find(l => l[0] === k) || [])[1], line = (k, v, color, more = '', tint, at = 13) => v ? [[k, String(v), color, more, tint, at]] : [];
+  /* The boxes on the left: processor, mainboard, video, storage, ROMs. A line is [label, value, colour, more, its colour, where the : is, the label's colour] */
+  const val = k => (x.system.find(l => l[0] === k) || [])[1], line = (k, v, color, more = '', tint, at = 13, own) => v ? [[k, String(v), color, more, tint, at, own]] : [];
   /* All bus clocks are in one line */
   const buses = [['ISA', r.isa], ['PCI', r.pciBus], ['AGP', r.agpBus]].filter(([, b]) => clock(b)), bus = buses.length === 1 ? `${buses[0][0]} bus clock` : '';
   /* A ROM is slow, and its time orange, if it takes twice as long as the fastest and 50 ns more */
   const roms = x.system.flatMap(([k, v]) => { const m = /^(?:VGA BIOS|Option ROM|SYS BIOS)$/.test(k) && /^([0-9A-F]{4},[\d.]+KB)(?:,(\d+)ns)?(?:, ?(.*))?$/.exec(v); return m ? [{ kind: k[0], place: m[1], ns: m[2] && +m[2], name: m[3] || '' }] : []; });
   const best = Math.min(...roms.map(o => o.ns || Infinity)), rom = (o, k) => {
     const slow = o.ns >= best * 2 && o.ns - best >= 50, time = o.ns ? `,${o.ns}ns` : '', own = o.name && ` ${o.name}`;
-    return [[k, o.place + (slow ? ',' : time + own), 'white', slow ? time.slice(1) : '', 'brown', 8, slow ? own : '']];
+    return [[k, o.place + (slow ? ',' : time + own), 'white', slow ? time.slice(1) : '', 'brown', 8, 'white', slow ? own : '']];
   };
-  const bios = (r.bios || '').replace(/,? inc\.?$/i, '');
-  const boxes = [[
+  const bios = (r.bios || '').replace(/,? inc\.?$/i, '').replace(/ modular bios\b/i, '');
+  const drives = storage(r), boxes = [[
     ...line('Processor', `${cut(c.name || 'Unknown', 22)}${c.mhz ? `  ${c.mhz} MHz` : ''}`), ...line('CPUID (TFMS)', c.cpuid),
     ...line('CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', ')),
     ...line('Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`), ...line('CPU bugs', c.bugs.join(', ')),
@@ -45,8 +45,8 @@ export function screen(r, address = '', make = svg) {
     ...line('Emulator', val('Emulator')), ...line('MB Cache', val('MB Cache')), ...line('Memory size', has(r.memoryMB) && `${r.memoryMB} MB`),
     ...line(bus || buses.map(b => b[0]).join('/'), bus ? val(bus) : buses.length && `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`), ...line('Memory manager'.slice(0, 13), r.v86 && 'V86 mode, may slow the tests'),
   ], [
-    ...line('Video', r.videoCard), ...videoWrites(r).flatMap(([mode, v]) => line(`VGA mode ${mode}`, `${(v / 1024).toFixed(v < 102400 ? 1 : 0)} MB/s`)),
-  ], [
+    ...line(r.videoName && !has(r.videoPci) ? 'VESA OEM' : 'Video', videoCard(r)), ...line('VESA memory', videoMemory(r)), ...videoWrites(r).flatMap(([mode, v]) => line(`VGA mode ${mode}`, `${(v / 1024).toFixed(v < 102400 ? 1 : 0)} MB/s`)),
+  ], drives ? drives.flatMap((c, i) => [...line(`Storage Ctl${i + 1}`, c.name), ...c.drives.flatMap(x => line(x.label, (x.size ? x.size.padEnd(11) + x.text : x.text).trim() || 'Unknown', 'white', '', '', 13, x.extra ? 'yellow' : 'white'))]) : [
     ...line('Storage Ctl1', controller(r)), ...line('Hard drive', d && `${(d.sizeMB ? mb(d.sizeMB) : 'found').padEnd(11)}${d.model || ''}`.trim()),
   ], [
     ...roms.filter(o => o.kind === 'V').flatMap(o => rom(o, 'VGA BIOS')), ...roms.filter(o => o.kind === 'O').slice(0, 6).flatMap((o, i) => rom(o, `Opt ROM${i + 1}`)), ...roms.filter(o => o.kind === 'S').flatMap(o => rom(o, 'SYS BIOS')),
@@ -57,9 +57,9 @@ export function screen(r, address = '', make = svg) {
   for (const b of boxes) {
     const fit = b.slice(0, Math.max(0, Math.floor((286 - top - 8) / 8)));
     if (!fit.length) break;
-    fit.forEach(([k, v, color, more, tint, at, rest = ''], i) => {
+    fit.forEach(([k, v, color, more, tint, at, own, rest = ''], i) => {
       const y = top + 6 + i * 8, start = 18 + at * 6, room = 47 - at - 2 - more.length, t = cut(v, room);
-      text(18, y, k); text(start, y, `: ${t}`, color); text(start + 12 + t.length * 6, y, more, tint); text(start + 12 + (t.length + more.length) * 6, y, cut(rest, room - t.length));
+      text(18, y, k, own); text(start, y, own === 'yellow' ? ':' : `: ${t}`, own === 'yellow' ? own : color); if (own === 'yellow') text(start + 12, y, t); text(start + 12 + t.length * 6, y, more, tint); text(start + 12 + (t.length + more.length) * 6, y, cut(rest, room - t.length));
     });
     frame(8, top, 304, top + 8 + fit.length * 8); top += 8 + fit.length * 8 + gap;
     if (fit.length < b.length) break;
@@ -97,6 +97,14 @@ export function screen(r, address = '', make = svg) {
     const can = modes(d), graphs = [['brown', d.verifyMeaningless ? null : d.verify], ['lgray', d.write], ['yellow', d.read]].filter(([, k]) => k && k.graph && k.graph.length > 1).map(([color, k]) => [color, k.graph]);
     const max = Math.max(1, ...graphs.flatMap(g => g[1]));
     if (graphs.length) plot(313, 12, 622, 259, step(max / 4.6), 32, [1, 2, 3, 4, 5, 6, 7].map(i => 313 + i * 38.6), (i, n) => 313 + i * 309 / (n - 1), graphs, 24);
+    /* The time from one track to the next has a scale of its own, above the other's */
+    const seek = d.trackToTrackGraph;
+    if (seek && seek.length > 1) {
+      const unit = step(Math.max(.01, d.maxSeekMs || 0, ...seek) / 4.6), y = v => Math.max(24, 259 - v / unit * 32);
+      add('polyline', { points: seek.map((v, i) => `${(313 + i * 309 / (seek.length - 1)).toFixed(1)},${y(v).toFixed(1)}`).join(' '), class: 'curve c-dgreen' });
+      for (let i = 1; 259 - i * 32 - 16 >= 24; i++) text(619, 259 - i * 32 - 16, short(i * unit), 'dgreen', true);
+      text(618, 251, '(ms)', 'dgreen', true);
+    }
     text(318, 16, `HDD <${cut(d.model || 'Unknown', 26)}>`); text(618, 16, d.test === 'full' ? 'FULL TEST' : 'FAST TEST', 'yellow', true);
     text(318, 24, cut([can.modes.replace(/ \(.*?\)/, ''), d.firmware && `Firmware: ${d.firmware}`].filter(Boolean).join('  '), 50));
     /* As in SPEEDSYS the numbers end in one column and the units start in the next */

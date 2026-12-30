@@ -1,5 +1,6 @@
 /* A result as lines of text: like SPEEDSYS's report file in DOS, and the short
  * notes that its screen also has. Only what a code or a cleaned report has is there. */
+import { CARDS } from './cards.js';
 import { CONTROLLERS } from './controllers.js';
 import { line as emulator } from './emulator.js';
 const has = v => v !== null && v !== undefined && v !== '';
@@ -42,12 +43,36 @@ export function modes(d) {
   };
 }
 
-/* The controller the boot drive is on, or '' if that is not known. Older codes only have the chip on the VL-bus */
+/* The controller of the drive that was tested, or '' if that is not known. Older codes have the boot drive's, or only the chip on the VL-bus */
 const named = p => Object.hasOwn(CONTROLLERS, p.vendor + p.device) ? CONTROLLERS[p.vendor + p.device] : '';
+const byId = p => `${Object.hasOwn(VENDORS, p.vendor) ? VENDORS[p.vendor] : 'PCI'} ${p.vendor}:${p.device}`;
 export function controller(r) {
+  const own = (r.controllers || []).find(c => c.drives.some(d => d.tested));
+  if (own) return nameOf(r, own);
   const p = Number.isInteger(r.storagePci) ? r.pci[r.storagePci] : null;
-  return p ? named(p) || `${VENDORS[p.vendor] || 'PCI'} ${p.vendor}:${p.device}` : r.storage || r.vlbIde || '';
+  return p ? named(p) || byId(p) : r.storage || r.vlbIde || '';
 }
+const nameOf = (r, c) => { const p = Number.isInteger(c.pci) ? r.pci[c.pci] : null; return p ? named(p) || byId(p) : c.name || ''; };
+/* Every controller with its drives as { name, drives: [{ label, text, extra }] }, like the storage box of the screen.
+ * What a drive's line has is the size and the model, or only the model. Null for codes and reports without a list */
+export function storage(r) {
+  if (!r.controllers || !r.controllers.some(c => c.drives.length)) return null;
+  const d = r.disk;
+  return r.controllers.map(c => ({ name: nameOf(r, c) || 'Unknown', drives: c.drives.map(x => {
+    const [, size, rest] = /^([\d.]+ ?[KMGT]B)(?: (.*))?$/.exec(x.text) || [0, '', x.text];
+    return { label: x.port ? `${x.port} ${x.kind}` : `${x.kind} ${x.bios}`, extra: x.kind === 'ATAdevice', size: x.tested && d ? d.sizeMB ? mb(d.sizeMB) : 'found' : size, text: x.tested && d ? d.model || '' : rest || '' };
+  }) }));
+}
+/* The video card: a report says it, a code has its place in the PCI list or what its BIOS says */
+export function videoCard(r) {
+  const p = Number.isInteger(r.videoPci) ? r.pci[r.videoPci] : null, key = p && p.vendor + p.device;
+  return p ? Object.hasOwn(CARDS, key) ? CARDS[key] : byId(p) : r.videoCard || r.videoName || '';
+}
+/* The size and speed of the video memory, as SPEEDSYS writes them */
+export const videoMemory = r => {
+  const v = r.videoMemory;
+  return v ? [has(v.kb) && (v.kb > 9999 ? `${Math.floor(v.kb / 1024)} MB` : `${v.kb} KB`), has(v.kbs) && (v.kb ? `(${kbs(v.kbs)})` : kbs(v.kbs))].filter(Boolean).join(' ') : '';
+};
 /* All disk controllers on the PCI bus */
 export const pciControllers = r => [...new Set(r.pci.map(named).filter(Boolean))];
 
@@ -80,7 +105,7 @@ export function notes(r) {
       ...row('MB Cache', b && (b.kb ? `${b.kb}KB${way(b.mode)}${has(b.ns) && has(b.ramNs) ? ` (${n(b.ns)}ns/${n(b.ramNs)}ns)` : ''}` : 'not found')),
       ...row('Random access', b && has(b.ramNs) && [has(b.l1Ns) && `L1 ${+n(b.l1Ns, 1)} ns`, b.kb && has(b.ns) && `MB Cache ${+n(b.ns, 1)} ns`, `RAM ${+n(b.ramNs, 1)} ns`].filter(Boolean).join(', ')),
       ...row('Storage Ctrl', controller(r)), ...emu,
-      ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o)]),
+      ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o) + (o.name && !o.video ? `, ${o.name}` : '')]),
       ...row('SYS BIOS', r.systemBios && has(r.systemBios.ns) && rom(r.systemBios)),
       ...videoWrites(r).map(([mode, v]) => [`VGA mode ${mode}`, `${n(v / 1024, 2)} MB/s, 32 bits`]),
     ],
@@ -120,7 +145,7 @@ export function report(r) {
   row('Feature', c.features && `${c.features}h  MMX(tm):${parseInt(c.features, 16) & 0x800000 ? 'Yes' : 'No'}`);
   r.cacheKB.forEach((kb, i) => row(`L${i + 1} Cache size`, has(kb) && `${kb} KB`));
   row('CPU speed index', has(c.benchmark) && n(c.benchmark, 2));
-  put(''); row('Total memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row('Memory Bandwidth', has(r.memoryBandwidth) && `${n(r.memoryBandwidth, 2)} MB/s`); row('Video', r.videoCard);
+  put(''); row('Total memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row('Memory Bandwidth', has(r.memoryBandwidth) && `${n(r.memoryBandwidth, 2)} MB/s`); row('Video', videoCard(r)); row('VESA video memory', videoMemory(r));
   if (d) {
     put(''); row('Hard drive', d.sizeMB ? mb(d.sizeMB) : 'found');
     const sub = (k, v) => { if (v) put(`                  ${k.padEnd(23)}: ${v}`); }, ms = v => has(v) ? `${n(v, 2)} ms` : null, two = (a, b) => (has(a) || has(b)) && `${a ?? '-'} / ${b ?? '-'}`;
@@ -131,6 +156,7 @@ export function report(r) {
     for (const k of ['verify', 'read', 'write']) if (!(k === 'verify' && d.verifyMeaningless)) { sub(`Linear ${k} speed`, speed(d[k].average)); sub(`Min/Max ${k} speed`, two(speed(d[k].min), speed(d[k].max))); }
     sub('Buffered read speed', speed(d.bufferedRead)); sub('Hard Drive speed index', has(d.index) && n(d.index, 2));
   }
+  for (const [i, c] of (storage(r) || []).entries()) { put(...(i ? [] : [''])); row(`Storage Ctl${i + 1}`, c.name); for (const x of c.drives) row(x.label, [x.size, x.text].filter(Boolean).join(' ') || 'Unknown'); }
   put(''); row('Mainboard chipset', r.chipset || 'Unknown'); row('Mainboard model', r.board || 'Unknown'); row('BIOS vendor', r.bios && `${r.bios}${r.biosDate ? ` (${r.biosDate})` : ''}`); row('OS version', r.os);
 
   const can = d && modes(d);

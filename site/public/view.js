@@ -4,7 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
-import { VENDORS, clock, controller, module, steps, tenths, videoWrites } from './text.js';
+import { VENDORS, clock, controller, module, steps, storage, tenths, videoCard, videoMemory, videoWrites } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -62,7 +62,7 @@ export function views(kit) {
       ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], r.isa.mhz !== null && ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
       ['PCI clock', clock(r.pciBus)], ['AGP clock', clock(r.agpBus)],
-      ['Storage controller', controller(r)], ['Video', r.videoCard],
+      ['Storage controller', controller(r)], ['Video', videoCard(r)], ['Video memory', videoMemory(r)],
       ...videoWrites(r).map(([mode, v]) => [`VGA ${mode} write`, `${fmt(v / 1024, 2)} MB/s`]),
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));
@@ -107,6 +107,14 @@ export function views(kit) {
     d.verifyMeaningless && el('p', { className: 'soft' }, 'The verify speed is not meaningful for this drive, so it is left out.')];
   }
 
+  function seekGraph(d) {
+    const g = d.trackToTrackGraph;
+    if (!g || g.length < 2) return null;
+    const n = g.length;
+    return lineChart({ x: g.map((_, i) => `${Math.round(i * 100 / (n - 1))} % of the drive`), ticks: [0, 25, 50, 75, 100].map(p => [p / 100 * (n - 1), `${p} %`]), unit: 'ms', max: Math.max(.01, ...g),
+      label: 'Track-to-track seek time from the start to the end of the drive', series: [{ name: 'Track to track', key: 'dgreen', points: g }] });
+  }
+
   /* In the colours of SPEEDSYS's own list above its graph */
   function drive(d) {
     const no = d.verifyMeaningless && flag('not meaningful'), pair = (a, b) => a === null && b === null ? null : `${a === null ? '-' : fmt(a, 2)} / ${b === null ? '-' : fmt(b, 2)} ms`;
@@ -122,7 +130,7 @@ export function views(kit) {
       row('yellow', 'Linear read', range(d.read)), row('gray', 'Linear write', range(d.write)),
       d.sequential && [`Read ${d.sequential.map(s => s.sectors).join('/')} sect.`, `${d.sequential.map(s => s.kbs === null ? '-' : fmt(s.kbs)).join(' / ')} KB/s`],
       ['Random 4 KB reads', d.random4KPerSecond && `${fmt(d.random4KPerSecond, 1)} per s`],
-    ]), diskGraph(d));
+    ]), diskGraph(d), seekGraph(d));
   }
 
   /* The bars at the bottom of SPEEDSYS's screen, with the machines it compares with */
@@ -154,6 +162,12 @@ export function views(kit) {
     ]));
   }
 
+  /* All controllers and drives, not only what was tested */
+  function drives(r) {
+    const all = storage(r);
+    return all && card('Controllers and drives', 6, all.map(c => [el('h3', {}, c.name === 'Unknown' ? 'Unknown controller' : c.name), list(c.drives.map(x => [x.label, [x.size, x.text].filter(Boolean).join(', ') || 'Unknown']))]));
+  }
+
   function pci(r) {
     return r.pci.length ? card('PCI devices', 7, el('div', { className: 'scroll left' }, el('table', {},
       el('thead', {}, el('tr', {}, ['Vendor', 'Vendor ID', 'Device', 'Revision', 'Subsystem'].map(t => el('th', {}, t)))),
@@ -179,7 +193,7 @@ export function views(kit) {
         name: (r.cpu.name || 'Unknown processor') + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''),
         line: [r.board, r.chipset, c && c.kb && `${size(c.kb)} MB Cache`, r.memoryMB && `${r.memoryMB} MB memory`, r.disk && r.disk.model].filter(Boolean).join(' · '),
         warning: [r.emulator && `${tag(r.emulator)}.${r.emulator.certain ? '' : ' Its memory timing looks like that of an emulator, but that is only a guess.'}`, r.unverified && (r.picture ? FROM_PICTURE : NOT_CHECKED), odd && `This was tested ${odd}. The speeds can be too low.`].filter(Boolean).join(' '),
-        left: [processor(r), system(r), bars(r), r.disk && ata(r.disk), pci(r)].filter(Boolean),
+        left: [processor(r), system(r), bars(r), r.disk && ata(r.disk), drives(r), pci(r)].filter(Boolean),
         right: [r.disk && drive(r.disk), memory(r), modules(r)].filter(Boolean),
       };
     },

@@ -170,6 +170,7 @@ or in PowerShell without Node.js:
 | `src/common.js` | What the others share |
 | `src/search.js` | Search, charts, comparing |
 | `public/controllers.js` | Names of PCI disk controllers, made by `tools/controllers.mjs` |
+| `public/cards.js` | Names of PCI video cards, made by `tools/cards.mjs` |
 | `src/picture.js` | The PNG pictures |
 | `public/font.js` | SPEEDSYS's letters, made by `tools/font.mjs` |
 | `src/admin.js` | The page to hide and delete results, remove names, set emulator tags, and see IP addresses and browsers |

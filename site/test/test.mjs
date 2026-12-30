@@ -648,7 +648,37 @@ group('limit', async ({ dos }) => {
   { const t = parse(clean(report().replace('End of report', () => 'Additional Tests\n\nUserROM           : C800,16KB,190ns, BusLogic Inc.\nOptionROM         : D000,16KB,39ns\n\nEnd of report')));
     ok('a report: option ROMs', notes(t).system.filter(l => l[0] === 'Option ROM').map(l => l[1]).join('|') === 'C800,16KB,190ns, BusLogic Inc.|D000,16KB,39ns' && text(t).join('|').includes('Opt ROM1 : C800,16KB,') && text(t).some(l => l.endsWith(' BusLogic Inc.')), text(t).join('|')); }
 
+  /* All controllers and drives, the video card and the track-to-track graph of newer codes, put into an older one's result */
+  { const { factsOf } = await import('../src/search.js'), { controller, report: shown, storage, videoCard, videoMemory } = await import('../public/text.js'), { views } = await import('../public/view.js'), { CARDS } = await import('../public/cards.js'), { large } = await import('../src/picture.js');
+    const page = r => { const charts = [], el = (tag, p, ...k) => k.flat(9).filter(x => x || x === 0).join(' '); const v = views({ el, card: (t, o, ...k) => [t, k].flat(9).filter(Boolean).join(' '), bar: () => '', lineChart: c => { charts.push(c); return ''; }, list: l => l.filter(x => x && x[1]).map(x => x.flat(9).join(' ')).join(' ; ') }).result(r); return { charts, all: [...v.left, ...v.right].join('\n') }; };
+    const pci = (vendor, device) => ({ vendor, device, revision: '00', subVendor: null, subDevice: null }), drive = (bios, port, kind, text, tested = false) => ({ bios, port, kind, text, tested });
+    const make = () => { const r = decode(format2()); return Object.assign(r, { pci: [pci('8086', '7010'), pci('104B', '1040'), pci('1013', '00B8'), pci('FFF1', '0001')], storagePci: 0, videoPci: 2, videoName: null, videoMemory: { kb: 4096, kbs: 9089 }, controllers: [
+      { pci: 0, name: null, drives: [drive(0, null, 'Hard drive', '98 MB FIRST'), drive(null, 'P:S', 'ATAdevice', 'SECOND'), drive(null, 'S:S', 'CD-ROM', 'A CD (24X)')] }, { pci: 1, name: null, drives: [drive(1, null, 'Hard drive', '', true)] }, { pci: null, name: null, drives: [drive(2, null, 'Hard drive', '73 MB 73C 64H 32S')] }, { pci: null, name: 'VLB IDE', drives: [drive(null, 'T:M', 'ATAPI', '')] }] }); };
+    const r = make(); r.disk.model = 'THE TESTED ONE'; r.disk.sizeMB = 500; r.disk.trackToTrackGraph = Array.from({ length: 50 }, (_, i) => 1.5 + i / 50);
+    whole('several controllers', r); const l = text(r).join('|');
+    ok('drives: the storage box', /Storage Ctl1 : Intel 82371SB PIIX3 Dual EIDE\|Hard drive 0 : 98 MB {6}FIRST\|P:S ATAdevice :SECOND\|S:S CD-ROM : A CD \(24X\)\|Storage Ctl2 : BusLogic .*\|Hard drive 1 : 500 MB {5}THE TESTED ONE\|Storage Ctl3 : Unknown\|Hard drive 2 : 73 MB {6}73C 64H 32S\|Storage Ctl4 : VLB IDE\|T:M ATAPI : Unknown/.test(l), l);
+    ok('drives: the tested drive\'s controller', /^BusLogic/.test(controller(r)) && factsOf(r).storage.startsWith('BUSLOGIC') && controller(decode(format2())) !== undefined);
+    ok('video: from the PCI list', videoCard(r) === 'Cirrus Logic CL-GD5446 GUI Accelerator' && l.includes('VESA memory : 4096 KB (9089 KB/s)') && factsOf(r).video === 'CIRRUS LOGIC CL-GD5446 GUI ACCELERATOR' && Object.keys(CARDS).length > 400, l);
+    ok('video: not in the list of names', videoCard({ ...r, videoPci: 3 }) === 'PCI FFF1:0001' && videoCard({ ...r, videoPci: null, videoName: 'TSENG LABS ET4000' }) === 'TSENG LABS ET4000' && videoCard(decode(format2())) === '');
+    ok('video: only its BIOS\'s name', text({ ...r, videoPci: null, videoName: 'TSENG LABS ET4000' }).includes('VESA OEM : TSENG LABS ET4000'));
+    ok('video memory', [[4096, 9089], [16384, 45678], [512, null], [null, 700], [null, null]].map(([kb, kbs]) => videoMemory({ videoMemory: { kb, kbs } })).join('|') === '4096 KB (9089 KB/s)|16 MB (44.6 MB/s)|512 KB|700 KB/s|' && videoMemory({}) === '');
+    const p = page(r); ok('drives: on the page', /Controllers and drives/.test(p.all) && /Hard drive 1 500 MB, THE TESTED ONE/.test(p.all) && /Unknown controller/.test(p.all) && /Video memory 4096 KB/.test(p.all), p.all.slice(0, 1500));
+    const seek = p.charts.filter(c => c.unit === 'ms'); ok('seek graph: on the page', seek.length === 1 && seek[0].x.length === 50 && seek[0].x.at(-1) === '100 % of the drive' && seek[0].max > 2.4 && !page(decode(format2())).charts.some(c => c.unit === 'ms'));
+    const seen = []; screen(r, '', (tag, a, t) => { if (/c-dgreen/.test(a.class) && (tag === 'polyline' || a.x > 590 || a.x + (a.textLength || 0) > 600)) seen.push(t || a.points); return { append() {} }; });
+    ok('seek graph: on the screen', seen[0].split(' ').length === 50 && seen.includes('(ms)') && seen.filter(t => /^[\d.]+$/.test(t)).length >= 6 && seen[0].split(' ').every(q => { const [x, y] = q.split(',').map(Number); return x >= 313 && x <= 622 && y >= 24 && y <= 259; }), JSON.stringify(seen));
+    ok('the text display', /^Storage Ctl2 +: BusLogic/m.test(shown(r)) && /^VESA video memory : 4096 KB \(9089 KB\/s\)$/m.test(shown(r)) && /^T:M ATAPI +: Unknown$/m.test(shown(r)) && !/undefined|null|NaN/.test(shown(r)));
+    ok('names of ROMs from a code', notes(Object.assign(make(), { optionRoms: [{ ...rom('C800', 7), name: 'BUSLOGIC INC.' }, { ...rom('D000', 7), name: '' }] })).system.filter(x => x[0] === 'Option ROM').map(x => x[1]).join('|') === 'C800,16KB,7ns, BUSLOGIC INC.|D000,16KB,7ns');
+    ok('older codes: no list of drives', storage(decode(codes['n_81.txt'])) === null && text(decode(codes['n_81.txt'])).some(t => t.startsWith('Hard drive : ')));
+    const evil = '<img src=x onerror=alert(1)>', plain = await import('../src/plain.js'), bad_ = make(); bad_.videoPci = null; bad_.videoName = evil; bad_.controllers[0].drives[0].text = evil; bad_.controllers[3].name = evil; bad_.optionRoms = [{ ...rom('C800', 7), name: evil }];
+    const made = plain.unsaved('CODE', bad_), html = made instanceof Response ? await made.text() : String(made); ok('names stay text', html.includes('&#60;img') && !html.includes('<img src=x'), html.length);
+    ok('the picture', (await large(r, 'x')).byteLength > 4000); }
+
   /* Real runs of a version that is not out yet, only on the PC they were made on */
+  if (existsSync(at('pictures/nextfull.txt'))) {
+    const raw = textOf(readFileSync(at('pictures/nextfull.txt'))), code = decode(codeIn(raw)), said = parse(clean(raw), emulator), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at('pictures/nextfull.pcx')))))), emulator), { videoCard } = await import('../public/text.js');
+    whole('nextfull, code', code); whole('nextfull, report', said); whole('nextfull, picture', seen);
+    ok('nextfull: the video card', videoCard(code) === videoCard(said) && videoCard(code).startsWith(videoCard(seen)), [videoCard(code), videoCard(said), videoCard(seen)]);
+    ok('nextfull: the storage box', text(code).join('|').includes('Storage Ctl2 : BusLogic BA80C30 PCI to SCSI') && text(code).includes('Hard drive 1 : 98 MB      86B_HD01'), text(code)); }
   for (const n of ['next17', 'next24']) if (existsSync(at(`pictures/${n}.pcx`))) {
     const raw = textOf(readFileSync(at(`pictures/${n}.txt`))), code = decode(codeIn(raw)), said = parse(clean(raw), emulator), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at(`pictures/${n}.pcx`)))))), emulator);
     whole(`${n}, code`, code); whole(`${n}, report`, said); whole(`${n}, picture`, seen);

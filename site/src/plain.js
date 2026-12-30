@@ -155,9 +155,7 @@ ${box(`Average${m.unit ? ` in ${m.unit}` : ''}${m.lower ? ', less is better' : '
 export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <p>SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.</p>
 <ul><li>With a phone: press Q in SPEEDSYS and scan the QR code. The phone needs JavaScript.
-<li>With a network card: load the packet driver and press W in SPEEDSYS. The results are public. The IP address is saved too, but not shown to others.</ul>
-<form method="post" action="/show"><p>With the code, or the whole address:<br>
-<textarea name="code" rows="6" cols="50"></textarea><br><input type="submit" value="Show the results"></p></form>
+</ul>
 <form method="post" action="/show" enctype="multipart/form-data"><p>With a text report of SPEEDSYS 4.78 or newer, for example SSTREP00.TXT:<br>
 <input type="file" name="report"> <input type="submit" value="Show the report"><br>
 Serial numbers, names and comments in it are not saved.</p></form>

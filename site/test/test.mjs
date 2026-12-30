@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { crc32, inflateSync } from 'node:zlib';
 import { full, machine, report } from './encode.mjs';
-import { clean, codeIn, parse } from '../public/report.js';
+import { clean, codeIn, parse, trouble } from '../public/report.js';
 import { keyOf } from '../public/name.js';
 import { environment, site as serve } from '../local.mjs';
 import worker from '../src/worker.js';
@@ -198,7 +198,8 @@ group('search and compare', async ({ site, post, adm }) => {
   ok('compare: not with itself, not with Windows', m.n === 3 && m.own === 48 && !m.values.includes(48) && !m.values.includes(5), JSON.stringify(m));
   ok('compare: the same processor', m.same[0].n === 1 && m.same[0].mean === 44, JSON.stringify(m.same)); const t = a.all.find(x => x.lower); ok('compare: less is better', t.better === 0 && t.own === 30, JSON.stringify(t));
   const before = found(await get('/search')); a = await cmp(machine({ cpu: 'NEVER SAVED', index: 1e6 })); ok('compare saves nothing', a.all[0].better === 1 && found(await get('/search')) === before);
-  ok('compare: a report', (await cmp(report('Other'))).all.length > 2); ok('compare: a damaged code', (await cmp('ABC')).status === 400); ok('compare: from elsewhere', (await cmp(machine({}), 'https://example.org')).status === 403);
+  ok('compare: a report', (await cmp(report('Other'))).all.length > 2); ok('compare: a damaged code', (await cmp('ABC')).status === 400); ok('it says what to do', /damaged or cut off\. Copy the report/.test((await cmp('ABC')).error) && /newer SPEEDSYS/.test(trouble(new Error('This page does not know format 2'))));
+  r = await get('/'); ok('no box for a code, no network card', !/textarea|network card|press W/.test(r.text) && r.text.includes('type="file"')); ok('compare: from elsewhere', (await cmp(machine({}), 'https://example.org')).status === 403);
   await adm({ id: sent[0].id, do: 'hide' }); ok('hidden ones are not found', found(await get('/search?chipset=82c495')) === 0 && !(await get('/charts?what=chipset&by=cpu_index')).text.includes('OPTI 82C495'));
   await adm({ id: sent[0].id, do: 'delete' }); await post(machine(all[0])); ok('and come back only when sent after deleting', found(await get('/search?chipset=82c495')) === 1);
 }),

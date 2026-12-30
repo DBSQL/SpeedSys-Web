@@ -38,7 +38,7 @@ import { account, chooseName, forget, inside, login, logins, logout, password, s
 import { charts, compare, keep, search } from './search.js';
 import { large, small } from './picture.js';
 import * as plain from './plain.js';
-import { clean, codeIn, isReport, parse, textOf } from '../public/report.js';
+import { clean, codeIn, isReport, parse, textOf, trouble } from '../public/report.js';
 
 const MAX_CODE = 2500;      /* characters; real codes have 550 to 800 */
 const MAX_TEXT = 65536;     /* bytes of what is sent; text reports have up to about 15000 */
@@ -238,7 +238,8 @@ function sent(text) {
 }
 
 function decoded(code) {
-  try { return isReport(code) ? parse(code) : SpeedsysCode.decode(code); } catch (e) { throw new Refused(400, `${e.message}.`); }
+  const report = isReport(code);
+  try { return report ? parse(code) : SpeedsysCode.decode(code); } catch (e) { throw new Refused(400, `${report ? e.message : trouble(e)}.`); }
 }
 
 async function byId(env, id) {

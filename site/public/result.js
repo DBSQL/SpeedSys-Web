@@ -8,7 +8,7 @@ import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
-import { clean, codeIn, isReport, parse, textOf } from './report.js';
+import { clean, codeIn, isReport, parse, textOf, trouble } from './report.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, fmt, savedOn, views } from './view.js';
 
 const SpeedsysCode = self.SpeedsysCode;
@@ -161,13 +161,17 @@ function bare(t) {
 
 function fromAddress(code) {
   let r;
-  try { r = SpeedsysCode.decode(code); } catch (e) { message('This code can not be read', `${e.message}. Scan it again, or send the results again.`); return; }
+  try { r = SpeedsysCode.decode(code); } catch (e) { message('This code can not be read', `${trouble(e)}.`); return; }
   unsaved(code, r);
 }
-/* The same for a pasted code or report, but it throws if that can not be read */
-function fromText(text) {
-  const inside = isReport(text) ? codeIn(text) : bare(text);
-  if (inside !== null) { SpeedsysCode.decode(inside); location.hash = bare(inside); return; }
+/* The same for a text report, but it throws if that can not be read */
+function fromReport(text) {
+  const inside = codeIn(text);
+  if (inside !== null) {
+    try { SpeedsysCode.decode(inside); } catch (e) { throw new Error(trouble(e)); }
+    location.hash = bare(inside);
+    return;
+  }
   const kept = clean(text);
   history.pushState(null, '', '/#');
   unsaved(kept, parse(kept));
@@ -205,11 +209,6 @@ async function saved(id) {
 function home() {
   document.getElementById('version').textContent = '';
   document.title = 'SPEEDSYS results';
-  const box = el('textarea', { rows: 5, id: 'code', spellcheck: false, autocomplete: 'off' }), bad = el('p', { role: 'alert' });
-  const go = el('button', { type: 'button', className: 'main' }, 'Show the results');
-  go.onclick = () => {
-    try { fromText(box.value); } catch (e) { bad.textContent = `${e.message}.`; }
-  };
   const file = el('input', { type: 'file', id: 'file', accept: '.txt,text/plain' }), wrong = el('p', { role: 'alert' });
   file.onchange = async () => {
     const f = file.files[0];
@@ -218,7 +217,7 @@ function home() {
       if (f.size > 65536) throw new Error('This file is too long for a text report');
       const text = textOf(new Uint8Array(await f.arrayBuffer()));
       if (!isReport(text)) throw new Error('This is not a text report from SPEEDSYS. Its name ends in .TXT');
-      fromText(text);
+      fromReport(text);
     } catch (e) { wrong.textContent = `${e.message}.`; }
     file.value = '';
   };
@@ -229,12 +228,10 @@ function home() {
     el('p', {}, 'SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.'),
     el('div', { className: 'two home' },
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
-      card('With a network card', 2, el('p', {}, 'Load the packet driver and press ', key('W'), ' in SPEEDSYS. It sends the results here, where they are public. The IP address is saved too, but not shown to others.')),
       card('With a text report', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose the .TXT file that ', key('R'), ' in SPEEDSYS wrote, from 4.78 or newer. You see it here first. Serial numbers, names and comments in it are not sent.')), file, wrong),
       card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 100, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
         el('p', {}, el('a', { href: '/charts' }, 'Charts of the averages'))),
-      card('By name', 4, find),
-      card('With the code', 3, el('p', {}, el('label', { htmlFor: 'code' }, 'Paste the code or the whole address:')), box, bad, go)));
+      card('By name', 4, find)));
 }
 
 function start() {

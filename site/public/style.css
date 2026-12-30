@@ -43,7 +43,6 @@ button:disabled { opacity: .6; cursor: default; }
 input { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; min-width: 0; flex: 1 1 160px; max-width: 24em; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); }
 .ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .save .by { flex: 1 1 100%; border-top: 1px dashed var(--teal); padding-top: 8px; }
-textarea { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); margin-bottom: 8px; }
 /* label : value */
 dl { margin: 0; }
 dl > div { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); }
@@ -99,7 +98,6 @@ circle { fill: var(--black); stroke-width: 2; }
   .screen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .screen > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
   .home { grid-template-columns: 1fr 1fr; }
-  .home .o3, .home .o4 { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) {
   body { font-size: 14px; }
@@ -141,6 +139,7 @@ input[type=checkbox] { width: 20px; min-height: 20px; vertical-align: middle; }
 .found th { white-space: normal; vertical-align: bottom; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td:nth-child(3), .found td:nth-child(4) { min-width: 11em; }
 .ranks td:nth-child(3) { width: 45%; min-width: 9em; } .ranks td:first-child { white-space: normal; min-width: 9em; } .ranks svg { display: block; }
 @media (min-width: 900px) { .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two > .across { grid-column: 1 / -1; } .two > section { align-self: start; } }
+.home > section { align-self: stretch; }
 .card > svg { display: block; width: 100%; } .card > svg text { font-size: 12px; fill: var(--white); } .card > svg .mine { fill: var(--yellow); }
 .others { fill: var(--bar); } .edge { stroke: var(--teal); } .me { stroke: var(--yellow); stroke-width: 2; }
 .means { display: grid; gap: 8px; margin-top: 10px; } .means > div > div { position: relative; height: 22px; border: 1px solid var(--teal); }

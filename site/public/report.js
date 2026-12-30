@@ -26,6 +26,10 @@ const LABELS = {
 };
 const bad = text => { throw new Error(text); };
 
+/* What to tell somebody whose code the decoder refuses; its own words are for programmers */
+export const trouble = e => /does not know|older than/.test(e.message) ? 'This result is from a newer SPEEDSYS than this site knows'
+  : 'The result code is damaged or cut off. Copy the report from the old PC again, or scan the QR code again';
+
 /* The code in a report, null if it has none. A damaged one must not make it a report without. */
 export function codeIn(text) {
   const at = /^[^\w\n]*Result code\s*:/m.exec(text);
@@ -36,7 +40,7 @@ export function codeIn(text) {
     if (/^-{9,}$|^End of report/.test(l) || !/[\x21-\x7e]/.test(l)) break;
     code += l;
   }
-  return /^[0-9A-Z\-$*.:]+$/.test(code) ? code : bad('The code in this report is damaged');
+  return /^[0-9A-Z\-$*.:]+$/.test(code) ? code : bad(trouble({ message: '' }));
 }
 
 /* The lines that are kept, as [section, label, value] */

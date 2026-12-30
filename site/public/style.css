@@ -124,6 +124,7 @@ input[type=file]::file-selector-button { font: inherit; padding: 4px 12px; margi
 .dosscreen .dots { fill: none; stroke: var(--teal); stroke-dasharray: 1 3; }
 .dosscreen .curve { fill: none; }
 .dosscreen text.c-white { fill: var(--white); } .dosscreen .curve.c-white { stroke: var(--white); }
+.dosscreen text.c-cyan { fill: var(--cyan); }
 .dosscreen text.c-lgray { fill: var(--gray); } .dosscreen .curve.c-lgray { stroke: var(--gray); }
 .dosscreen text.c-red { fill: var(--red); } .dosscreen .curve.c-red { stroke: var(--red); }
 .dosscreen text.c-magenta { fill: var(--magenta); } .dosscreen .curve.c-magenta { stroke: var(--magenta); }

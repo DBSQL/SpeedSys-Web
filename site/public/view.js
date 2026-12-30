@@ -4,7 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
-import { VENDORS, clock, controller, module, steps, videoWrites } from './text.js';
+import { VENDORS, clock, controller, module, steps, tenths, videoWrites } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -143,7 +143,7 @@ export function views(kit) {
       ['Register access', unit(a.registerNs, 'ns')], pio('Register speed', a.registerPio),
       ['16-bit data word', a.data16Ns && `${fmt(a.data16Ns)} ns, ${fmt(a.data16KBs)} KB/s`], pio('16-bit data speed', a.dataPio),
       ['32-bit data access', a.data32Ns && `${fmt(a.data32Ns)} ns, ${fmt(a.data32KBs)} KB/s`],
-      ['Time for a command', unit(a.commandUs, 'µs', 1)],
+      ['Time for a command', unit(a.commandUs && tenths(a.commandUs), 'µs', 1)],
     ]), el('h3', { className: 'sep' }, 'What the drive says it can do'), list([
       ['PIO', `up to PIO ${pioMax}`],
       ['Multiword DMA', dma(w[63], 'up to mode')],

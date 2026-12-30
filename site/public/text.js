@@ -5,6 +5,7 @@ import { line as emulator } from './emulator.js';
 const has = v => v !== null && v !== undefined && v !== '';
 const n = (v, d = 0) => v.toFixed(d);
 export const kbs = v => v >= 10000 ? `${n(v / 1024, 1)} MB/s` : `${Math.round(v)} KB/s`;
+export const tenths = v => Math.floor(v * 10 + 1e-6) / 10;   /* SPEEDSYS cuts the rest off */
 export const mb = v => v >= 1024 ? `${n(v / 1024, 2)} GB` : `${v} MB`;
 export const average = (m, x) => { if (m.average) return x(m.average) ?? null; if (!m.read || m.averageMMX) return null; const a = ['read', 'write', 'move'].map(k => x(m[k])); return a.every(has) ? (a[0] + a[1] + a[2]) / 3 : null; };
 const way = m => m === 'write-through' ? ' WT' : m === 'write-back' ? ' WB' : m ? ` ${m}` : '';
@@ -87,7 +88,7 @@ export function notes(r) {
       ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns${pio(a.registerPio)}`),
       ...row('ATA 16-bit data', a && has(a.data16Ns) && `${a.data16Ns} ns${pio(a.dataPio)}, ${kbs(a.data16KBs)}`),
       ...row('ATA 32-bit data', a && has(a.data32Ns) && `${a.data32Ns} ns, ${kbs(a.data32KBs)}`),
-      ...row('ATA command', a && has(a.commandUs) && `${n(a.commandUs, 1)} us`),
+      ...row('ATA command', a && has(a.commandUs) && `${n(tenths(a.commandUs), 1)} us`),
       ...row(d && d.sequential ? `Read ${d.sequential.map(s => s.sectors).join('/')} sect.` : '', d && d.sequential && `${d.sequential.map(s => has(s.kbs) ? s.kbs : '-').join(' / ')} KB/s`),
       ...row('Random 4 KB reads', d && has(d.random4KPerSecond) && `${n(d.random4KPerSecond, 1)} per s, ${Math.floor(d.random4KPerSecond * 4)} KB/s`),
     ],

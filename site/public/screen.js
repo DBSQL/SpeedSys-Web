@@ -43,7 +43,7 @@ export function screen(r, address = '', make = svg) {
   /* All bus clocks in one line, and the video memory has its own above */
   const buses = [['ISA', r.isa], ['PCI', r.pciBus], ['AGP', r.agpBus]].filter(([, b]) => clock(b)), isBus = ([k]) => / bus clock$/.test(k);
   if (buses.length > 1) x.system.splice(x.system.findIndex(isBus), 0, [buses.map(b => b[0]).join('/'), `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`]);
-  [...x.system.filter(emulator), ...x.system.filter(l => !emulator(l) && !/multiplier|L1 cache|Random access|^VGA mode/.test(l[0]) && !(buses.length > 1 && isBus(l))), ...x.drive].slice(0, 12)
+  [...x.system.filter(emulator), ...x.system.filter(l => !emulator(l) && !/multiplier|L1 cache|Random access|^VGA mode/.test(l[0]) && !(buses.length > 1 && isBus(l))), ...x.drive.filter(l => !/^ATA /.test(l[0]))].slice(0, 12)
     .forEach(([k, v], i) => { text(18, 144 + i * 8, k); text(126, 144 + i * 8, `: ${cut(v, 27)}`); });
   frame(8, 244, 304, 275); text(18, 249, `System Speed Test  Ver ${r.version}`);
   text(18, 263, r.windows ? 'Tested under Windows' : r.v86 ? 'Tested in V86 mode' : r.picture ? 'From a picture, not verified' : r.unverified ? 'From a text report, not verified' : 'From a result code', r.windows || r.v86 || r.unverified ? 'yellow' : 'white');
@@ -81,11 +81,15 @@ export function screen(r, address = '', make = svg) {
     text(318, 16, `HDD <${cut(d.model || 'Unknown', 26)}>`); text(618, 16, d.test === 'full' ? 'FULL TEST' : 'FAST TEST', 'yellow', true);
     text(318, 24, cut([can.modes.replace(/ \(.*?\)/, ''), d.firmware && `Firmware: ${d.firmware}`].filter(Boolean).join('  '), 50));
     const ms = v => `${v.toFixed(2)} ms`, both = has(d.averageSeekMs) || has(d.maxSeekMs);
-    [['red', 'Average/Max seek time', both && `${d.averageSeekMs ?? '-'} / ${has(d.maxSeekMs) ? ms(d.maxSeekMs) : '-'}`], ['magenta', 'Random seek time', has(d.randomSeekMs) && ms(d.randomSeekMs)],
+    const list = [['red', 'Average/Max seek time', both && `${d.averageSeekMs ?? '-'} / ${has(d.maxSeekMs) ? ms(d.maxSeekMs) : '-'}`], ['magenta', 'Random seek time', has(d.randomSeekMs) && ms(d.randomSeekMs)],
       ['dgreen', 'Track-to-track seek', has(d.trackToTrackMs) && ms(d.trackToTrackMs)], ['blue', 'Random access time', has(d.randomAccessMs) && ms(d.randomAccessMs)],
       ['magenta', 'Buffered read speed', has(d.bufferedRead) && kbs(d.bufferedRead)], ['brown', 'Linear verify speed', d.verifyMeaningless ? 'not meaningful' : has(d.verify.average) && kbs(d.verify.average)],
-      ['yellow', 'Linear read speed', has(d.read.average) && kbs(d.read.average)], ['lgray', 'Linear write speed', has(d.write.average) && kbs(d.write.average)]]
-      .filter(l => l[2]).forEach(([color, k, v], i) => { text(318, 32 + i * 8, k, color); text(456, 32 + i * 8, ':', color); text(564, 32 + i * 8, v, color, true); });
+      ['yellow', 'Linear read speed', has(d.read.average) && kbs(d.read.average)], ['lgray', 'Linear write speed', has(d.write.average) && kbs(d.write.average)]].filter(l => l[2]);
+    /* Below them how fast the interface is. The PIO modes are only in the report. A code without a data speed says that it did not work */
+    const ata = k => (x.drive.find(l => l[0] === k) || [])[1], speed = v => v ? (/[\d.]+ [KM]B\/s/.exec(v) || ['NA'])[0] : r.more ? null : 'NA', regs = ata('ATA registers');
+    if (regs) [['ATA register access', regs.split(',')[0]], ['ATA command time', (/^[\d.]+ us/.exec(ata('ATA command') || '') || [])[0]], ['ATA 16-bit data', speed(ata('ATA 16-bit data'))], ['ATA 32-bit data', speed(ata('ATA 32-bit data'))]]
+      .filter(l => l[1]).forEach(([k, v], i) => { const y = 35 + (list.length + i) * 8; text(318, y, k, 'cyan'); text(456, y, `: ${v}`, 'cyan'); });
+    list.forEach(([color, k, v], i) => { text(318, 32 + i * 8, k, color); text(456, 32 + i * 8, ':', color); text(564, 32 + i * 8, v, color, true); });
     if (graphs.length) { text(318, 261, 'Start of the drive'); text(618, 261, 'End   (KB/s)', 'white', true); } else text(318, 261, r.picture ? 'The graph could not be read' : 'A text report has no drive graph');
   } else text(318, 16, 'No drive was tested');
 

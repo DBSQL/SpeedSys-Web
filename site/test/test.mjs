@@ -583,6 +583,31 @@ group('limit', async ({ dos }) => {
   ok('picture: bus clocks', pic('ISA/PCI/AGP', '8.33 / 33.33 / ~66.67 MHz') === 'ISA bus clock : 8.33 MHz | PCI bus clock : 33.33 MHz | AGP bus clock : ~66.67 MHz' && pic('PCI/AGP bus', '33.33 / 66.66 MHz') === 'PCI bus clock : 33.33 MHz | AGP bus clock : 66.66 MHz' && pic('ISA/PCI bus', '8.33 / ?3.33 MHz') === '' && pic('MB Cache', '256KB') === 'MB Cache : 256KB');
   ok('picture: video writes', pic('VGA write', '13h 7.4, X 7.4, 101h 123 MB/s') === 'VGA mode 13h : 7.4 MB/s, 32 bits | VGA mode X : 7.4 MB/s, 32 bits | VGA mode 101h : 123 MB/s, 32 bits');
 }
+/* The same run of the first build with format 2 (in 86Box), as code, report and picture. They must agree */
+{ const { ataLines, fromPicture, unpack } = await import('../public/pcx.js'), { textOf } = await import('../public/report.js'), { notes, report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js');
+  const { decode, emulator } = createRequire(import.meta.url)('../../web/speedsys-code.js'), raw = textOf(readFileSync(at('pictures/format2.txt')));
+  const code = decode(codeIn(raw)), text = parse(clean(raw), emulator), kept = fromPicture(unpack(new Uint8Array(readFileSync(at('pictures/format2.pcx'))))), pic = parse(clean(kept), emulator);
+  ok('format 2 run: the format', code.format === 2 && pic.picture && text.unverified);
+  const get = (r, p) => p.split('.').reduce((o, k) => o?.[k], r), same = (a, b) => typeof a === 'string' ? a.toUpperCase() === String(b).toUpperCase() : a === b;
+  const all = ['version', 'cpu.mhz', 'cpu.cpuid', 'cpu.multiplier', 'cpu.l1Mode', 'cpu.benchmark', 'memoryMB', 'cacheKB.0', 'memoryBandwidth', 'biosDate', 'chipset', 'os', 'storage', 'emulator.name', 'isa.mhz', 'pciBus', 'agpBus', 'mbCache.kb', 'mbCache.mode', 'video.mode101h',
+    'disk.model', 'disk.sizeMB', 'disk.test', 'disk.randomAccessMs', 'disk.bufferedRead', 'disk.verify.average', 'disk.read.average', 'disk.index'];
+  for (const p of all) ok(`format 2 run: ${p}`, get(code, p) !== undefined && same(get(code, p), get(text, p)) && same(get(code, p), get(pic, p)), [get(code, p), get(text, p), get(pic, p)]);
+  for (const p of ['disk.read.min', 'disk.verify.max', 'disk.firmware', 'disk.random4KPerSecond', 'disk.sequential.2.kbs', 'memory.read.memory', 'memory.move.memory', 'isa.readNs']) ok(`format 2 run, code and report: ${p}`, same(get(code, p), get(text, p)), [get(code, p), get(text, p)]);
+  ok('format 2 run: video writes, as exact as printed', Math.abs(code.video.mode13h - text.video.mode13h) <= 6 && Math.abs(code.video.modeX - pic.video.modeX) <= 52, [code.video, text.video, pic.video]);
+  ok('format 2 run: the drive lines of code and report', JSON.stringify(notes(code).drive) === JSON.stringify(notes(text).drive), [notes(code).drive, notes(text).drive]);
+
+  const window_ = r => { const l = []; screen(r, '', (tag, a, t) => { if (t && a.x >= 318 && /c-cyan/.test(a.class)) l.push(t); return { append() {} }; }); return l.join(''); };
+  const four = 'ATA register access: 104 nsATA command time: 11.9 usATA 16-bit data: 5486 KB/sATA 32-bit data: 6565 KB/s';
+  for (const [what, r] of Object.entries({ code, text, pic })) ok(`format 2 run, the drive's window: ${what}`, window_(r) === four, window_(r));
+  { const r = decode(codeIn(raw)); r.disk.ata.data32Ns = null; ok('the window: no 32-bit access', /32-bit data: NA$/.test(window_(r)), window_(r)); r.disk.ata = null; ok('the window: no ATA drive', window_(r) === '', window_(r)); }
+
+  const read = (...l) => ataLines(l).map(x => x.join(' : ')).join(' | ');
+  ok('picture: four ATA lines', read('?ATA register access : 104 ns', '?ATA command time : 11.9 us', '?ATA 16-bit data : 17.7 MB/s', '?ATA 32-bit data : NA') === 'ATA registers : 104 ns | ATA 16-bit data : 17.7 MB/s | ATA 32-bit data : not supported | ATA command : 11.9 us');
+  ok('picture: not readable', read('ATA register access : 104 ns', 'ATA 16-bit data : NA') === 'ATA registers : 104 ns | ATA 16-bit data : not readable');
+  ok('picture: the older two', read('?ATA register/command : 104 ns / 11.9 us', '?ATA 16-bit/32-bit : 5486 / 6565 KB/s') === 'ATA registers : 104 ns | ATA 16-bit data : 5486 KB/s | ATA 32-bit data : 6565 KB/s | ATA command : 11.9 us');
+  ok('picture: the older two, fast', read('ATA register : 104 ns', 'ATA 16-bit/32-bit : 9481 KB/s / 17.7 MB/s') === 'ATA registers : 104 ns | ATA 16-bit data : 9481 KB/s | ATA 32-bit data : 17.7 MB/s' && read('ATA 16-bit/32-bit : 9481 KB/s / NA') === 'ATA 16-bit data : 9481 KB/s | ATA 32-bit data : not supported');
+  ok('picture: a covered ATA value is left out', read('ATA register access : 1?4 ns', 'ATA 16-bit data : 54?6 KB/s', 'ATA 32-bit data : 6565 KB/s') === 'ATA 32-bit data : 6565 KB/s');
+}
 /* The simple memory graph of a text report: a step for each cache level */
 { const { steps } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
   const r = parse(clean(report())), s = steps(r), charts = [], none = () => null; ok('steps: names and speeds', s && s.names.at(-1) === 'Memory' && s.names.length === r.memory.levels.length + 1 && s.kinds.read.join() === [...r.memory.read.cache, r.memory.read.memory].join(), JSON.stringify(s));

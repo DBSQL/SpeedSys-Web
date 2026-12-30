@@ -1,0 +1,104 @@
+
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+System Speed Test  Ver 4.80á1    Report file - created on 30-12-2026 13:20:21
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+
+CPU is in V86 mode: No
+Processor         : AMD Am5x86(tm)  133 MHz
+CPUID (TFMS)      : 04E0  Codename: X5 (0.35um)
+Feature           : 00000001h  MMX(tm):No, IA SSE:No, IA SSE2:No
+CPU speed index   : 44.74
+
+Total memory size : 8 MB
+Memory Bandwidth  : 583.01 MB/s
+VESA video memory : Unknown
+
+Hard drive 0      : 203C 16H 63S  99 MB
+           ÀÄÄÄÄÄ Model (PM): 86B_HD00
+                  Tested in FAST mode
+                  Random access time     : 15.13 ms
+                  Linear verify speed    : 7199 KB/s
+                  Min/Max verify speed   : 5195 KB/s / 9849 KB/s
+                  Linear read speed      : 3861 KB/s
+                  Min/Max read speed     : 3098 KB/s / 3993 KB/s
+                  Buffered read speed    : 3995 KB/s
+                  Hard Drive speed index : 88.47
+
+Mainboard chipset : OPTi 82C495
+BIOS vendor       : Microid Research, Inc. (12/04/26)
+OS version        : MS-DOS 6.22
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+
+                ATA/ATAPI Device Information
+
+IDE0ÄÂÄMasterÄ<ATA-3>Ä 86B_HD00
+     ³     Cylinders: 203, Heads: 16, Sectors: 63 (99 MB)
+     ³     Firmware Revision             : 3.50
+     ³     Maximum Transfer Mode         : PIO 3
+     ³     Cache Buffer Size             : 256KB
+     ³
+     ÀÄSlaveÄÄ<Empty>
+
+IDE1ÄÂÄMasterÄ<Empty>
+     ³
+     ÀÄSlaveÄÄ<Empty>
+
+IDE2ÄÂÄMasterÄ<Empty>
+     ³
+     ÀÄSlaveÄÄ<Empty>
+
+IDE3ÄÂÄMasterÄ<Empty>
+     ³
+     ÀÄSlaveÄÄ<Empty>
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+
+                Cache/Memory Benchmark
+                ÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÂÄÄÄÄÄÄÄÄÄÄÄÄÄÄÂÄÄÄÄÄÄÄÄÄÄÄÄÄÄÂÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿
+                ³     Read     ³     Write    ³     Move     ³    Average   ³
+ÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÅÄÄÄÄÄÄÄÄÄÄÄÄÄÄÅÄÄÄÄÄÄÄÄÄÄÄÄÄÄÅÄÄÄÄÄÄÄÄÄÄÄÄÄÄÅÄÄÄÄÄÄÄÄÄÄÄÄÄÄ´
+³ Memory        ³   126.47 MB/s³   126.47 MB/s³   167.68 MB/s³   140.20 MB/s³ 
+ÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÁÄÄÄÄÄÄÄÄÄÄÄÄÄÄÁÄÄÄÄÄÄÄÄÄÄÄÄÄÄÁÄÄÄÄÄÄÄÄÄÄÄÄÄÄÁÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+
+                Memory Modules Information
+
+           SMBus/i2c Host Controller     : Not Present
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+
+                Additional Tests
+
+CPU multiplier    : 4.0
+CPU L1 cache      : 16 KB WT
+ISA bus clock     : not measured, read 1537 ns
+MB Cache          : 512KB WT (21ns/29ns)
+Storage Ctrl      : VLB IDE
+Emulator          : 86Box
+Random access     : L1 21 ns, MB Cache 21 ns, RAM 29 ns
+Writing back      : +38 ns in MB Cache, +46 ns in RAM
+VGA mode 13h      : 0.96 / 0.97 / 0.98 MB/s, 8/16/32 bits
+VGA mode X        : 0.96 / 0.97 / 0.98 MB/s, 8/16/32 bits
+VGA BIOS          : C000,24KB,39ns
+SYS BIOS          : F000,64KB,39ns
+
+Hard drive 0 (port 1F0h, master)
+ATA registers     : 104 ns, ~PIO 4
+ATA 16-bit data   : 356 ns, ~PIO 1, 5486 KB/s
+ATA 32-bit data   : 595 ns, 6565 KB/s
+ATA command       : 11.9 us
+Read 1/8/63 sect. : 3231 / 3467 / 3807 KB/s
+Random 4 KB reads : 62.9 per s, 251 KB/s
+
+Result code:
+8560SJ:O0VW9200D2H000O30H$4PF04501RIY49P9W2IT$JM4F0191HYB*FOSB1L3UH81TC7K0E
+L00K00S$B6XY-6QQSQZZ4ICIWB2*VJ0S-ZX1$R*DC*N4JMO31HJHBJ.T$MDJ9L8.-ZIH-Y*JC8J
+SZW*DY2HJCP3.HZFESY82DN4JYT*89-75$1MPFHILKOQLKR2NJHBHKLI7ME-GWG69H68M8O4$8H
+E8L1VOCIZ*4Y9P9NLUG45RZ1-75TJG-JYMU34U6ZYE9B2OZZWTYKR2HC4ZIYNM2XIF191C6UB00
+:PIU3K2JAS*35XNS:L:4O300:A98BKUG3EMT6*LQU9K00P*7F00B4A$33DPHDDYN9O1JFTK8X:R
+0ZHYHL-DQV$7E:*A0MZK24YC5Y1M58TZ9FJVAP1C$D8H$5*Y-KPA2AZWME4$MSWXT2SGI5NVR5I
+B*NDAX27R:ZH6Z$N*IC3RJ7*37X8$Z-YS6HAOO8GE*1WPS:J2Y2SSX96O:Y5F1RJCODC*JEMJ7M
+5:M*4088-2MC4V91W0BK5ZF3U4W$FU7INO4CDD69*7-HSGR5J98RR$03XFHT2SIKBB8UC.YZFXT
+QZCGT6LYJ2BG.Q0MDV32AY.*E:*.7Q530$D7ACTRP-HZ4R$H
+
+ ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ
+
+End of report.

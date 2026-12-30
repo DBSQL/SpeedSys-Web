@@ -151,6 +151,19 @@ export function split(label, value) {
   return [[label, value]];
 }
 
+/* The ATA lines in the drive's window, as the report's: four of them, or two in the first builds of 4.80.
+ * The window's frame is as near as a letter's dot and of the same colour, so there can be a ? before them */
+export function ataLines(texts) {
+  const get = label => { for (const t of texts) { const m = /^\??(ATA [^:]*?) ?: ?(.*)$/.exec(t); if (m && m[1] === label) return m[2]; } return ''; };
+  const out = [], put = (k, v, ok) => { if (ok.test(v)) out.push([k, v]); };
+  const data = (bits, v) => put(`ATA ${bits}-bit data`, v === 'NA' ? bits === 16 ? 'not readable' : 'not supported' : v, /^\d+(\.\d+)? [KM]B\/s$|^not /);
+  const [ns, us] = (get('ATA register/command') || get('ATA register')).split(/ ?\/ ?/), two = get('ATA 16-bit/32-bit').replace(/^(\d+) ?\/ ?(\d+ KB\/s)$/, '$1 KB/s / $2').split(/ \/ /);
+  put('ATA registers', get('ATA register access') || ns, /^\d+ ns$/);
+  data(16, get('ATA 16-bit data') || (get('ATA data') === 'not readable' ? 'NA' : two[0])); data(32, get('ATA 32-bit data') || two[1] || '');
+  put('ATA command', get('ATA command time') || us || '', /^\d+\.\d+ us$/);
+  return out;
+}
+
 /* The text of a report with what the picture shows */
 export function fromPicture(image) {
   const all = texts(image), title = all.find(r => r.y < 8 && /Ver \d/.test(r.text)), version = title && /Ver (\d\.\d\d)(?:β(\d+))?/.exec(title.text);
@@ -189,9 +202,7 @@ export function fromPicture(image) {
     const speed = index('Hard drive speed'); if (+speed) put('Hard Drive speed index', speed);
     const can = box(15).map(l => /^(?:.*(?:Supports|[KM]B),? )?(PIO \d.*)$/.exec(l.text)).find(Boolean), ata = box(11);
     const mode = can && /^PIO (\d)(?:,? U?DMA (\d))?(?: ?\((\d)\))?/.exec(can[1]);
-    const regs = find(/^ATA register\/command ?: ?(\d+ ns) \/ ([\d.]+ us)$/, ata), data = find(/^ATA 16-bit\/32-bit ?: ?(\d+) \/ (\d+) KB\/s$/, ata);
-    if (regs) { note('ATA registers', regs[1]); note('ATA command', regs[2]); }
-    if (data) { note('ATA 16-bit data', `${data[1]} KB/s`); note('ATA 32-bit data', `${data[2]} KB/s`); }
+    for (const l of ataLines(ata.map(l => l.text))) note(...l);
     if (mode && model) more.unshift('ATA/ATAPI Device Information', `Master <ATA> ${model}`, `Maximum Transfer Mode : PIO ${mode[1]}${mode[2] ? `, ${/UDMA/.test(can[1]) ? 'UDMA' : 'DMA'} ${mode[2]}` : ''}`, 'Additional Tests');
     else more.unshift('Additional Tests');
   } else more.unshift('Additional Tests');

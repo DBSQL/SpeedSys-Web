@@ -181,7 +181,7 @@ or in PowerShell without Node.js:
 | `local.mjs`, `start.cmd` | Runs it all here, in place of Cloudflare |
 | `wrangler.jsonc` | Cloudflare's settings |
 | `test/codes/` | Real codes from emulated machines |
-| `test/pictures/` | Pictures of the screen: a hard disk and a memory card with 4.78, an emulated drive and memory test with 4.80 |
+| `test/pictures/` | Pictures of the screen: a hard disk and a memory card with 4.78, an emulated drive and memory test with 4.80, and one run of 4.80 with code format 2 as picture and text report |
 | `test/encode.mjs` | Makes codes with everything the real ones lack, and a text report |
 
 The decoder is not kept here. **Deploy the site again whenever `nasm/tokens.txt` or the

@@ -54,6 +54,27 @@ codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` ch
 are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
 2026-12-29 18:22 don't, so for them all disk controllers of the board are listed.
 
+## Emulators and virtual machines
+
+A result can have a tag, on its page, in the lists, the search and the pictures:
+
+| Tag | Why |
+|---|---|
+| Emulated (86Box) | The machine showed it: `r.emulator` of the decoder, or the line `Emulator` of a text report |
+| Possibly emulated | Only a guess from the memory timing |
+| Emulated, says the submitter | The box "This ran in an emulator or virtual machine" at submitting. A result's owner can change it later on its page; for others with the same code the box does nothing |
+| Emulated | Marked on the admin page |
+
+What the machine showed goes before what the sender says, and the sender before a guess. The admin page overrules all: "Mark as emulated",
+"No emulator tag" for a wrong guess, "Tag as found" to undo either. `public/emulator.js` has these rules, and `UNMARKED` in
+`src/search.js` the same for the database.
+
+Tagged results stay visible and can be found; the search can leave them out or show only them. Charts and comparisons leave them out
+unless asked to include them. An emulated result is compared with the untagged ones. **No tag is no proof of a real PC**, so no page says so.
+
+Saved results get their tags too, without being sent again, because the decoder works it out from old codes as well. A picture can show
+an old tag for an hour.
+
 ## Names and logins
 
 | Who gives a name | What happens |
@@ -131,8 +152,10 @@ or in PowerShell without Node.js:
 | `public/controllers.js` | Names of PCI disk controllers, made by `tools/controllers.mjs` |
 | `src/picture.js` | The PNG pictures |
 | `src/font.js` | SPEEDSYS's letters, made by `tools/font.mjs` |
-| `src/admin.js` | The page to hide and delete results, remove names, and see IP addresses and browsers |
+| `src/admin.js` | The page to hide and delete results, remove names, set emulator tags, and see IP addresses and browsers |
 | `src/schema.sql` | The database |
+| `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
+| `public/emulator.js` | The rules for the emulator tag |
 | `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars, `report.js` reads text reports, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
 | `local.mjs`, `start.cmd` | Runs it all here, in place of Cloudflare |
@@ -147,7 +170,12 @@ codes with names it doesn't know.
 ## Putting it on Cloudflare
 
 Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `src/schema.sql` got a new table, first the
-`d1 execute` line below again, which leaves the existing tables alone. It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in
+`d1 execute` line below again, which leaves the existing tables alone. New columns need their own file, once and
+**before** the deploy; the old Worker goes on working with them:
+
+    npx wrangler d1 execute speedsys --remote --file src/emulator.sql
+
+It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in
 PowerShell, use it for this window, and get wrangler if `node_modules` is missing:
 
     $env:PATH = "$PWD\node;$env:PATH"

@@ -1,8 +1,9 @@
 /* Finding results by what is in them, charts of the averages, and how one result
  * compares with the others. The table facts has what this needs, read from the codes. */
+import { judged, tag } from '../public/emulator.js';
 import { average, controller, module, pciControllers } from '../public/text.js';
 
-const VERSION = 1;        /* add 1 when factsOf() changes: then every result is read again */
+const VERSION = 2;        /* add 1 when factsOf() changes: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
 export const FOUND = 50;  /* results on a page */
@@ -28,19 +29,24 @@ export function factsOf(r) {
     storage: plain(r.disk && controller(r) || pciControllers(r).join(' / ')),
     cpu_index: some(c.benchmark), memory: m && m.read ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     odd: r.windows || r.v86 ? 1 : 0,
+    emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
-  f.words = [f.cpu, f.chipset, f.board, f.video, f.drive, f.storage, plain(r.bios), plain(r.os), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
+  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, f.video, f.drive, f.storage, plain(r.bios), plain(r.os), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
   return f;
 }
 
-const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'odd', 'words'];
+const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'odd', 'emulator', 'words'];
+/* Not marked as emulated, by anybody; the same rule as judged() */
+const UNMARKED = '(r.ruling IS 0 OR r.ruling IS NULL AND r.said = 0 AND f.emulator IS NULL)';
+/* The tag for a line of a list: r needs emulator from facts, said and ruling */
+export const tagOf = ({ emulator: e, said, ruling }) => tag(judged({ emulator: e ? e === '?' ? { name: null, certain: false } : { name: e, certain: true } : null }, { said, ruling }).emulator);
 /* Saves what is in a result, to be found */
 export function keep(env, id, r) {
   const f = factsOf(r);
   return env.DB.prepare(`INSERT OR REPLACE INTO facts (id, version, ${COLUMNS.join(', ')}) VALUES (?, ?${', ?'.repeat(COLUMNS.length)})`).bind(id, VERSION, ...COLUMNS.map(k => f[k]));
 }
 /* Results from before this table existed, or from before a change of factsOf() */
-async function catchUp(env, decode) {
+export async function catchUp(env, decode) {
   const { results } = await env.DB.prepare('SELECT r.id, r.code FROM results r LEFT JOIN facts f ON f.id = r.id WHERE f.id IS NULL OR f.version <> ? LIMIT ?').bind(VERSION, AT_ONCE).all();
   for (const { id, code } of results) {
     let r; try { r = decode(code); } catch { r = null; }
@@ -61,29 +67,32 @@ export async function search(env, params, decode) {
   if (by) where.push(`f.${by} IS NOT NULL`);
   const checked = params.get('checked') === '1', page = Math.min(1e4, Math.max(0, parseInt(params.get('page'), 10) || 0));
   if (checked) where.push("r.source <> 'report'");
+  const emulated = ['no', 'only'].includes(params.get('emulated')) ? params.get('emulated') : '';
+  if (emulated) where.push(emulated === 'no' ? UNMARKED : `NOT ${UNMARKED}`);
   const from = `FROM results r JOIN facts f ON f.id = r.id WHERE ${where.join(' AND ')}`;
-  const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, f.* ${from} ORDER BY ${by ? `f.${by} ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ? OFFSET ?`).bind(...values, FOUND + 1, page * FOUND).all();
+  const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, r.said, r.ruling, f.* ${from} ORDER BY ${by ? `f.${by} ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ? OFFSET ?`).bind(...values, FOUND + 1, page * FOUND).all();
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...values).first();
   const known = {};
   for (const k of Object.keys(TEXTS)) known[k] = (await env.DB.prepare(`SELECT f.${k} AS v FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.${k} <> '' GROUP BY f.${k} ORDER BY COUNT(*) DESC LIMIT 100`).all()).results.map(x => x.v);
-  return { asked, by, checked, page, count: n, more: results.length > FOUND, results: results.slice(0, FOUND), known };
+  return { asked, by, checked, emulated, page, count: n, more: results.length > FOUND, results: results.slice(0, FOUND).map(r => ({ ...r, tag: tagOf(r) })), known };
 }
 
-/* The averages of a number for each processor, drive and so on. Not of tests under Windows or in V86 mode */
+/* The averages of a number for each processor, drive and so on. Not of tests under Windows or in V86 mode,
+ * and only with emulated=1 of emulated and possibly emulated ones */
 export async function charts(env, params, decode) {
   await catchUp(env, decode);
   const what = Object.hasOwn(TEXTS, params.get('what') || '') ? params.get('what') : 'cpu';
-  const by = Object.hasOwn(NUMBERS, params.get('by') || '') ? params.get('by') : { cpu: 'cpu_index', chipset: 'memory', board: 'memory', video: 'cpu_index' }[what] || 'disk_read';
+  const by = Object.hasOwn(NUMBERS, params.get('by') || '') ? params.get('by') : { cpu: 'cpu_index', chipset: 'memory', board: 'memory', video: 'cpu_index' }[what] || 'disk_read', emulated = params.get('emulated') === '1';
   const { results } = await env.DB.prepare(`SELECT f.${what} AS name, COUNT(*) AS n, AVG(f.${by}) AS mean, MIN(f.${by}) AS low, MAX(f.${by}) AS high FROM facts f JOIN results r ON r.id = f.id
-    WHERE r.hidden = 0 AND f.odd = 0 AND f.${what} <> '' AND f.${by} IS NOT NULL GROUP BY f.${what} ORDER BY mean ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, name LIMIT 200`).all();
-  return { what, by, rows: results };
+    WHERE r.hidden = 0 AND f.odd = 0${emulated ? '' : ` AND ${UNMARKED}`} AND f.${what} <> '' AND f.${by} IS NOT NULL GROUP BY f.${what} ORDER BY mean ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, name LIMIT 200`).all();
+  return { what, by, emulated, rows: results };
 }
 
 /* One result among the others: for each number the others' values, and the averages of the same processor, drive ... */
-export async function compare(env, id, r, decode) {
+export async function compare(env, id, r, decode, emulated) {
   await catchUp(env, decode);
   const own = factsOf(r);
-  const { results } = await env.DB.prepare(`SELECT ${[...Object.keys(TEXTS), ...Object.keys(NUMBERS)].map(k => `f.${k}`).join(', ')} FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.odd = 0 AND r.id <> ? ORDER BY r.created DESC LIMIT ?`).bind(id, SAMPLE).all();
+  const { results } = await env.DB.prepare(`SELECT ${[...Object.keys(TEXTS), ...Object.keys(NUMBERS)].map(k => `f.${k}`).join(', ')} FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.odd = 0${emulated ? '' : ` AND ${UNMARKED}`} AND r.id <> ? ORDER BY r.created DESC LIMIT ?`).bind(id, SAMPLE).all();
   const all = [];
   for (const [k, { name, unit, digits, lower = false, same }] of Object.entries(NUMBERS)) {
     if (own[k] === null) continue;

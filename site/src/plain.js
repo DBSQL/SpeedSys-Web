@@ -3,6 +3,7 @@
  * work over plain HTTP. Newer browsers run result.js, which replaces <main>. */
 import { FOUND, NUMBERS, TEXTS } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
+import { ASK_EMULATED } from '../public/emulator.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
 /* Finished HTML; everything else is text and gets escaped */
@@ -14,7 +15,7 @@ const COLOR = { 't-red': '#ff6060', 't-magenta': '#ff55ff', 't-dgreen': '#00b400
 /* Only the tags old browsers know; of the properties only href and colours matter */
 function el(tag, props, ...kids) {
   const s = put(kids), color = COLOR[props.className];
-  if (color) return new Html(`<font color="${color}">${props.className === 'flag' ? ` (${s})` : s}</font>`);
+  if (color) return new Html(`<font color="${color}">${props.className === 'flag' ? s.endsWith(')') ? ` ${s}` : ` (${s})` : s}</font>`);
   if (tag === 'table') return new Html(`<table border="0" cellpadding="2" cellspacing="0">${s}</table>\n`);
   if (tag === 'tr') return new Html(`<tr>${s}</tr>\n`);
   if (tag === 'th' || tag === 'td') return new Html(`<${tag} align="left">${s}&nbsp;&nbsp;</${tag}>`);
@@ -68,7 +69,8 @@ function result(r, before, head = '') {
   return page(`${v.name} - ${TITLE}`, `${before}<h1>${esc(v.name)}</h1>\n<p>${esc(v.line)}</p>\n${v.warning ? `<p><font color="#ffff55">${esc(v.warning)}</font></p>\n` : ''}${put([v.left[0], v.left[1], v.right, v.left.slice(2)])}`, 200, true, head);
 }
 export const unsaved = (code, r) => result(r, `<form method="post" action="/save"><p>${esc(NOTICE)}</p>
-<input type="hidden" name="code" value="${esc(code)}"><input type="submit" value="Submit"></form>\n`);
+<input type="hidden" name="code" value="${esc(code)}"><p>${check(false)}</p><input type="submit" value="Submit"></form>\n`);
+const check = on => `<input type="checkbox" name="emulated" value="1"${on ? ' checked' : ''}> ${esc(ASK_EMULATED)}`;
 const field = (n, value) => `<input type="hidden" name="${n}" value="${esc(value)}">`;
 const input = '<input type="text" name="name" size="30" maxlength="30">';
 const button = label => `<input type="submit" value="${esc(label)}">`;
@@ -86,7 +88,7 @@ function sender(a, isSecure, me) {
 /* With the picture that chats and message boards show for a link */
 export function saved(a, r, isSecure, me, host) {
   const address = `https://${host}/r/${a.id}`, meta = (k, v) => `<meta property="og:${k}" content="${esc(v)}">`, v = view.result(r);
-  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>`,
+  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n${a.mine ? `<form method="post" action="/emulated"><p>${field('id', a.id)}${check(a.said)} ${button('Save')}</p></form>\n` : ''}<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>`,
     [meta('title', `${v.name} - ${TITLE}`), meta('description', v.line), meta('url', address), meta('image', `${address}.png`), meta('image:width', 640), meta('image:height', 480), '<meta name="twitter:card" content="summary_large_image">'].join(''));
 }
 
@@ -107,7 +109,7 @@ export function me(a, to, list, n) {
 ${box('Your name', `<form method="post" action="/me"><p><label for="name">Choose the name for your results. It is public, only you can use it, and it can not be changed.</label></p>
 ${field('to', to)}<div class="ask"><input type="text" id="name" name="name" maxlength="30" required autocomplete="nickname"><button>Save the name</button></div></form>`)}${out}</div>`, 200, false);
   const rows = (r, first) => `<div class="scroll left"><table><thead><tr>${first ? '<th></th>' : ''}<th>Processor</th><th>Drive</th><th>Saved</th><th>Sent with</th></tr></thead><tbody>${r.map(x =>
-    `<tr>${first ? `<td>${first(x)}</td>` : ''}<td><a href="/r/${x.id}">${esc(x.cpu || 'Unknown processor')}</a></td><td>${esc(x.drive || '-')}</td><td>${esc(day(x.created))}</td><td>${esc(sentWith(x))}</td></tr>`).join('\n')}</tbody></table></div>`;
+    `<tr>${first ? `<td>${first(x)}</td>` : ''}<td><a href="/r/${x.id}">${esc(x.cpu || 'Unknown processor')}</a>${marked(x)}</td><td>${esc(x.drive || '-')}</td><td>${esc(day(x.created))}</td><td>${esc(sentWith(x))}</td></tr>`).join('\n')}</tbody></table></div>`;
   return page(`My results - ${TITLE}`, `<div class="stack"><div><h1>Results of ${esc(a.name)}</h1>
 <p>Everybody can see them at <a href="/u/${encodeURIComponent(a.name)}">/u/${esc(a.name)}</a>.</p></div>
 ${list.open.length ? box('Are these yours?', `<p>They were sent under your name without a login.</p>${rows(list.open, x => `<form method="post" action="/claim">${field('id', x.id)}${field('to', '/me')}<button>This is mine</button></form>`)}`) : ''}
@@ -123,6 +125,8 @@ export function person(a, n) {
 <p>${n ? `<a href="${to(n - 1)}">Newer</a> ` : ''}${a.more ? `<a href="${to(n + 1)}">Older</a>` : ''}</p>`);
 }
 
+const marked = r => r.tag ? `<br><font class="t-yellow" color="#ffff55">${esc(r.tag)}</font>` : '';
+
 /* The same in every browser, like the pages about a login */
 const query = o => esc(new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString());
 const number = (k, v) => v === null ? '-' : esc(fmt(v, NUMBERS[k].digits));
@@ -130,13 +134,14 @@ const option = (value, name, now) => `<option value="${esc(value)}"${value === n
 export function search(a) {
   const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="100"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
     (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
-  const at = { ...a.asked, sort: a.by, checked: a.checked ? '1' : '' }, shown = ['cpu_index', 'memory', 'disk_read', 'disk_index'];
+  const at = { ...a.asked, sort: a.by, checked: a.checked ? '1' : '', emulated: a.emulated }, shown = ['cpu_index', 'memory', 'disk_read', 'disk_index'];
   if (a.by && !shown.includes(a.by)) shown.push(a.by);
-  const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a></td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${r.source === 'report' ? ', not verified' : ''}</td></tr>`).join('\n');
+  const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a>${marked(r)}</td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${r.source === 'report' ? ', not verified' : ''}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack"><h1>Search the results</h1>
 ${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words')}${Object.entries(TEXTS).map(([k, v]) => words(k, v)).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).map(([k, v]) => option(k, `${v.name}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><label><input type="checkbox" name="checked" value="1"${a.checked ? ' checked' : ''}> Only verified ones</label></p>
+<p class="field"><label for="emulated">Emulated and possibly emulated</label> <select id="emulated" name="emulated">${option('', 'Show them too', a.emulated)}${option('no', 'Leave them out', a.emulated)}${option('only', 'Only them', a.emulated)}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
 ${box(a.count === 1 ? '1 result' : `${fmt(a.count)} results`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th>Chipset</th><th>Drive controller</th><th>Drive</th>${shown.map(k => `<th>${esc(NUMBERS[k].name)}${NUMBERS[k].unit ? `, ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Saved</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p>${a.page ? `<a href="/search?${query({ ...at, page: a.page - 1 })}">Back</a> ` : ''}${a.more ? `<a href="/search?${query({ ...at, page: a.page + 1 })}">Next ${FOUND}</a>` : ''}</p>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
@@ -144,11 +149,12 @@ ${box(a.count === 1 ? '1 result' : `${fmt(a.count)} results`, rows ? `<div class
 
 export function charts(a) {
   const m = NUMBERS[a.by], top = Math.max(1e-9, ...a.rows.map(r => r.high)), part = v => (v / top * 100).toFixed(1);
-  const pick = (all, key, now) => Object.entries(all).map(([k, v]) => { const name = v.name || v; return k === now ? `<b class="t-yellow">${esc(name)}</b>` : `<a href="/charts?${query({ what: a.what, by: a.by, [key]: k })}">${esc(name)}</a>`; }).join(' | ');
+  const pick = (all, key, now) => Object.entries(all).map(([k, v]) => { const name = v.name || v; return k === now ? `<b class="t-yellow">${esc(name)}</b>` : `<a href="/charts?${query({ what: a.what, by: a.by, emulated: a.emulated ? '1' : '', [key]: k })}">${esc(name)}</a>`; }).join(' | ');
   return page(`Charts - ${TITLE}`, `<div class="stack"><div><h1>${esc(m.name)} by ${esc(TEXTS[a.what].toLowerCase())}</h1>
-<p>Compare: ${pick(TEXTS, 'what', a.what)}<br>By: ${pick(NUMBERS, 'by', a.by)}</p></div>
+<p>Compare: ${pick(TEXTS, 'what', a.what)}<br>By: ${pick(NUMBERS, 'by', a.by)}</p>
+<p>${a.emulated ? 'Emulated and possibly emulated results are included.' : 'Emulated and possibly emulated results are left out.'} <a href="/charts?${query({ what: a.what, by: a.by, emulated: a.emulated ? '' : '1' })}">${a.emulated ? 'Leave them out' : 'Include them'}</a></p></div>
 ${box(`Average${m.unit ? ` in ${m.unit}` : ''}${m.lower ? ', less is better' : ''}`, a.rows.length ? `<div class="scroll left"><table class="ranks"><thead><tr><th>${esc(TEXTS[a.what])}</th><th>Average</th><th></th><th>Results</th></tr></thead><tbody>${a.rows.map(r =>
-    `<tr><td><a href="/search?${query({ [a.what]: r.name, sort: a.by })}">${esc(r.name)}</a></td><td align="right">${number(a.by, r.mean)}</td><td><svg width="100%" height="16"><title>${number(a.by, r.low)} to ${number(a.by, r.high)}</title><rect y="2" height="12" width="${part(r.mean)}%" fill="#5555ff"/>${r.n > 1 ? `<line x1="${part(r.low)}%" x2="${part(r.high)}%" y1="8" y2="8" stroke="#ffffff"/>` : ''}</svg></td><td align="right">${fmt(r.n)}</td></tr>`).join('\n')}</tbody></table></div>
+    `<tr><td><a href="/search?${query({ [a.what]: r.name, sort: a.by, emulated: a.emulated ? '' : 'no' })}">${esc(r.name)}</a></td><td align="right">${number(a.by, r.mean)}</td><td><svg width="100%" height="16"><title>${number(a.by, r.low)} to ${number(a.by, r.high)}</title><rect y="2" height="12" width="${part(r.mean)}%" fill="#5555ff"/>${r.n > 1 ? `<line x1="${part(r.low)}%" x2="${part(r.high)}%" y1="8" y2="8" stroke="#ffffff"/>` : ''}</svg></td><td align="right">${fmt(r.n)}</td></tr>`).join('\n')}</tbody></table></div>
 <p class="soft">The white line goes from the slowest to the fastest result. Tests under Windows or in V86 mode are left out.</p>` : '<p>There are no results for this yet.</p>')}</div>`, 200, false);
 }
 

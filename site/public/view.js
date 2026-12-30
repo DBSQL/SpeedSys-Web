@@ -3,6 +3,7 @@
  * parts: el(tag, props, ...kids), list(rows), card(title, order, ...kids),
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
+import { tag } from './emulator.js';
 import { VENDORS, controller, module } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
@@ -168,14 +169,14 @@ export function views(kit) {
       return {
         name: (r.cpu.name || 'Unknown processor') + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''),
         line: [r.board, r.chipset, c && c.kb && `${size(c.kb)} MB Cache`, r.memoryMB && `${r.memoryMB} MB memory`, r.disk && r.disk.model].filter(Boolean).join(' · '),
-        warning: [r.unverified && NOT_CHECKED, odd && `This was tested ${odd}. The speeds can be too low.`].filter(Boolean).join(' '),
+        warning: [r.emulator && `${tag(r.emulator)}.${r.emulator.certain ? '' : ' Its memory timing looks like that of an emulator, but that is only a guess.'}`, r.unverified && NOT_CHECKED, odd && `This was tested ${odd}. The speeds can be too low.`].filter(Boolean).join(' '),
         left: [processor(r), system(r), bars(r), r.disk && ata(r.disk), pci(r)].filter(Boolean),
         right: [r.disk && drive(r.disk), memory(r), modules(r)].filter(Boolean),
       };
     },
     /* The table of a name's results; more rows can be added with rows() */
     results: (rows) => el('table', {}, el('thead', {}, el('tr', {}, ['Processor', 'Drive', 'Saved', 'Sent with'].map(t => el('th', {}, t)))), el('tbody', {}, rows)),
-    rows: a => a.map(r => el('tr', {}, el('td', {}, el('a', { href: `/r/${r.id}` }, r.cpu || 'Unknown processor')), el('td', {}, r.drive || '-'), el('td', {}, day(r.created)), el('td', {}, sentWith(r)))),
+    rows: a => a.map(r => el('tr', {}, el('td', {}, el('a', { href: `/r/${r.id}` }, r.cpu || 'Unknown processor'), r.tag && flag(r.tag)), el('td', {}, r.drive || '-'), el('td', {}, day(r.created)), el('td', {}, sentWith(r)))),
   };
 }
 

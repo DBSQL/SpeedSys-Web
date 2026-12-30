@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS results (
   claim_key TEXT,                     -- the same in small letters
   owner   TEXT,                       -- accounts.id; NULL when nobody with a login claimed it
   ip      TEXT,                       -- of the first sender; these two are only for the admin page
-  browser TEXT                        -- the User-Agent line; SPEEDSYS/4.80 for the W key
+  browser TEXT,                       -- the User-Agent line; SPEEDSYS/4.80 for the W key
+  said    INTEGER NOT NULL DEFAULT 0, -- 1: the sender or owner says it ran in an emulator
+  ruling  INTEGER                     -- the admin page's word: 1 emulated, 0 not marked, NULL as found and said
 );
 
 -- People who logged in. No e-mail address, no real name.
@@ -47,6 +49,7 @@ CREATE TABLE IF NOT EXISTS facts (
   version  INTEGER NOT NULL,
   cpu TEXT, chipset TEXT, storage TEXT, drive TEXT, board TEXT, video TEXT,   -- in capitals, without (tm)
   cpu_index REAL, memory REAL, disk_index REAL, disk_read REAL, disk_buffer REAL, disk_access REAL,
+  emulator TEXT,                      -- what the machine showed: a name, '?' for a guess from its timing, or NULL
   odd      INTEGER,                   -- 1: tested under Windows or in V86 mode, not compared with
   words    TEXT                       -- everything that can be searched
 );

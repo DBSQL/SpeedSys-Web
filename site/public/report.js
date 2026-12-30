@@ -3,6 +3,7 @@
  * others clean() keeps the lines known here and nothing else, because a report can also
  * have serial numbers (drive, memory, processor), the computer's and the user's name
  * and comments. What clean() makes is saved, and parse() reads it like a decoded code. */
+import { inReport } from './emulator.js';
 const START = /System Speed Test\s+Ver (\d{1,2})\.(\d\d)(?: beta (\d{1,2})|[^\x00-\x7f]+(\d{1,2}))?/;
 const OLDEST = 478, MAX_LINES = 400;
 
@@ -21,7 +22,7 @@ const LABELS = {
     'Linear read speed', 'Min/Max read speed', 'Linear write speed', 'Min/Max write speed', 'Buffered read speed', 'Hard Drive speed index'],
   drives: ['Firmware Revision', 'Maximum Transfer Mode', 'Selected DMA Transfer Mode'],
   modules: ['Memory Module Size', 'Memory Type', 'SDRAM Cycle time (tCYC)', 'Manufacturer', "Manufacturer's Part Number"],
-  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM',
+  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM',
     'ATA registers', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
 };
 const bad = text => { throw new Error(text); };
@@ -82,7 +83,8 @@ export function clean(text) {
   return [`System Speed Test  Ver ${version}${beta ? ` beta ${beta}` : ''}`, ...out.map(([, k, v]) => k ? `${k} : ${v}` : v), 'End of report.'].join('\n');
 }
 
-export function parse(text) {
+/* find: the decoder's emulator(), for reports that don't say it themselves */
+export function parse(text, find) {
   const { version, beta, out } = lines(text);
   const get = (section, label) => { const x = out.find(l => l[0] === section && l[1] === label); return x ? x[2] : ''; };
   const top = label => get('top', label), more = label => get('more', label);
@@ -122,6 +124,7 @@ export function parse(text) {
     if (k === 'Memory Module Size') m.sizeMB = size(v) / 1024 || null; else if (k === 'Memory Type') m.type = v;
     else if (/^SDRAM Cycle/.test(k)) m.cycleNs = num(v); else if (k === 'Manufacturer') m.by = v; else if (/Part/.test(k)) m.part = v;
   }
+  r.emulator = inReport(r, more('Emulator'), find);
   return r;
 
   /* The first drive with a read speed, or else the first one */

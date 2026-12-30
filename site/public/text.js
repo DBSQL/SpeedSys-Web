@@ -1,6 +1,7 @@
 /* A result as lines of text: like SPEEDSYS's report file in DOS, and the short
  * notes that its screen also has. Only what a code or a cleaned report has is there. */
 import { CONTROLLERS } from './controllers.js';
+import { line as emulator } from './emulator.js';
 const has = v => v !== null && v !== undefined && v !== '';
 const n = (v, d = 0) => v.toFixed(d);
 export const kbs = v => v >= 10000 ? `${n(v / 1024, 1)} MB/s` : `${Math.round(v)} KB/s`;
@@ -40,8 +41,12 @@ export const pciControllers = r => [...new Set(r.pci.map(named).filter(Boolean))
 
 /* The part "Additional Tests", as [label, value] */
 export function notes(r) {
-  const own = r.more, ofDrive = ([k]) => /^(ATA |Read 1|Random 4)/.test(k);
-  if (own) return { system: own.filter(l => !ofDrive(l)), drive: own.filter(ofDrive) };   /* a text report has them itself */
+  const own = r.more, ofDrive = ([k]) => /^(ATA |Read 1|Random 4)/.test(k), emu = r.emulator ? [['Emulator', emulator(r.emulator)]] : [];
+  if (own) {   /* a text report has them itself, but the word on the emulator can be another by now */
+    const all = own.filter(([k]) => k !== 'Emulator'), at = all.findIndex(([k]) => k === 'Random access');
+    all.splice(at < 0 ? all.findLastIndex(l => !ofDrive(l)) + 1 : at, 0, ...emu);
+    return { system: all.filter(l => !ofDrive(l)), drive: all.filter(ofDrive) };
+  }
   const c = r.cpu, b = r.mbCache, d = r.disk, a = d && d.ata, isa = r.isa;
   const pio = p => !has(p) ? '' : p < 0 ? ', <PIO 0' : `, ~PIO ${p}`, rom = o => `${o.segment},${o.kb}KB${has(o.ns) ? `,${o.ns}ns` : ''}`;
   const row = (label, v) => v ? [[label, v]] : [];
@@ -55,7 +60,7 @@ export function notes(r) {
       ...row('ISA 8-bit read', has(isa.mhz) && has(isa.readNs) && `${isa.readNs} ns`),
       ...row('MB Cache', b && (b.kb ? `${b.kb}KB${way(b.mode)}${has(b.ns) && has(b.ramNs) ? ` (${n(b.ns)}ns/${n(b.ramNs)}ns)` : ''}` : 'not found')),
       ...row('Random access', b && has(b.ramNs) && [has(b.l1Ns) && `L1 ${+n(b.l1Ns, 1)} ns`, b.kb && has(b.ns) && `MB Cache ${+n(b.ns, 1)} ns`, `RAM ${+n(b.ramNs, 1)} ns`].filter(Boolean).join(', ')),
-      ...row('Storage Ctrl', controller(r)),
+      ...row('Storage Ctrl', controller(r)), ...emu,
       ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o)]),
       ...row('SYS BIOS', r.systemBios && has(r.systemBios.ns) && rom(r.systemBios)),
     ],

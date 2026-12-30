@@ -34,14 +34,16 @@ function averages(m) {
 
 export function compare(code) {
   const box = el('div', { className: 'two' }, el('p', { role: 'status' }, 'Loading...'));
-  (async () => {
+  const choice = el('input', { type: 'checkbox', onchange: () => load() });
+  const load = async () => {
     try {
-      const res = await fetch('/api/compare', { method: 'POST', body: code }), a = await res.json();
+      const res = await fetch(`/api/compare${choice.checked ? '?emulated=1' : ''}`, { method: 'POST', body: code }), a = await res.json();
       if (!res.ok) throw new Error(a.error);
       box.replaceChildren(...a.all.filter(m => m.n).map(m => el('section', { className: 'card' }, el('h2', {}, m.name), el('p', {}, el('b', { className: 't-yellow' }, value(m, m.own)), ` ${verdict(m)}`, m.lower && ' Less is better, so the fast ones are on the right.'), histogram(m), averages(m))));
       if (!box.children.length) box.append(el('p', {}, 'There are no other results to compare with yet.'));
       if (a.odd) box.prepend(el('p', { className: 't-yellow across' }, 'This was tested under Windows or in V86 mode, so it can look slower than it is.'));
     } catch (e) { box.replaceChildren(el('p', {}, e instanceof TypeError ? 'The server can not be reached.' : e.message)); }
-  })();
-  return box;
+  };
+  load();
+  return el('div', {}, el('p', {}, el('label', {}, choice, ' Compare with emulated and possibly emulated ones too')), box);
 }

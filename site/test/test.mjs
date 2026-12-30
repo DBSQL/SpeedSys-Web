@@ -43,7 +43,7 @@ const c = codes['f_ok.txt'];
 await Promise.all([
 group('good codes', async ({ site, dos, post }) => {
   const ids = {};
-  for (const [f, code] of Object.entries(codes)) {
+  for (const [f, code] of Object.entries(codes).filter(([f]) => !f.startsWith("e_"))) {
     const a = await dos(code); ids[f] = /\/r\/(\w{8})\r\n$/.exec(a)?.[1];
     ok(`W: ${f}`, /^HTTP\/1\.[01] 200 /.test(a) && ids[f], a);
     const r = await (await fetch(`${site}/api/results/${ids[f]}`)).json();
@@ -236,7 +236,7 @@ group('names', async ({ site, post, adm, dos }) => {
   ok('name one', (await name(ids[0], '  Retro   Fan ')).status === 200);
   await name(ids[2], 'RETRO FAN'); await name(ids[1], 'Zo\u00eb');
   let l = await list('retro fan');
-  ok('all results of a name, in any case, also from W', l.results?.length === 2 && l.results.every(r => r.id !== ids[1]) && l.more === false && Object.keys(l.results[0]).join() === 'id,created,source,cpu,drive', l);
+  ok('all results of a name, in any case, also from W', l.results?.length === 2 && l.results.every(r => r.id !== ids[1]) && l.more === false && Object.keys(l.results[0]).join() === 'id,created,source,cpu,drive,tag', l);
   ok('letters beyond ASCII', (await list('zo\u00cb')).results?.length === 1);
   ok('the first name stays', (await name(ids[0], 'Somebody else')).status === 409 && (await name(ids[0], 'retro fan')).status === 200);
   ok('sent again it knows the name', (await (await post(Object.values(codes)[0])).json()).name === 'Retro Fan');
@@ -427,6 +427,74 @@ group('passwords', async () => {
   let tries = 0; for (let i = 0; i < 25; i++) if ((await eve.pw('in', { name: 'Ann B', key: K('y') })).status === 429) tries++;
   ok('guessing from many addresses is slowed down', tries > 0);
   const k = await keyOf('Ann B', 'correct horse'); ok('what the browser makes of a password', /^[\w-]{43}$/.test(k) && k === await keyOf('ann  b', 'correct horse') && k !== await keyOf('Ann C', 'correct horse') && k === '5vZXJwkZRPtpu7nMUf8oYXm7VhbpgCbviKr2P5jJ7kw', k);
+}),
+group('emulators', async () => {
+  const env = environment(':memory:', 'test-only', {}), D = createRequire(import.meta.url)('../../web/speedsys-code.js'); let ip = 0;
+  const go = async (path, body, cookie = '', more = {}) => { const r = await worker.fetch(new Request('https://dbcc.net' + path, { method: body === undefined ? 'GET' : 'POST', body, headers: { 'CF-Connecting-IP': '10.2.0.' + ip++, Cookie: cookie, ...(body !== undefined && { Origin: 'https://dbcc.net' }), ...more } }), env);
+    const text = await r.text(); let a = {}; try { a = JSON.parse(text); } catch { /* a page */ } return { status: r.status, text, to: r.headers.get('Location'), cookie: r.headers.getSetCookie()[0]?.split(';')[0], ...a }; };
+  const login = async (name, k) => (await go('/login/password', JSON.stringify({ do: 'new', name, fresh: k.repeat(43) }))).cookie, form = f => new URLSearchParams(f);
+  const admin = f => go('/admin', f && form(f), '', { Authorization: 'Basic ' + btoa('x:test-only') });
+  const ids = async p => [...new Set((await go(p)).text.match(/\/r\/\w{8}/g) || [])].map(x => x.slice(3)).sort().join(), sure = 'Emulated (86Box)', maybe = 'Possibly emulated', word = 'Emulated, says the submitter';
+  const ann = await login('Ann', 'a'), bob = await login('Bob', 'b');
+
+  const box = await go('/api/results', codes['e_86box.txt']), perhaps = await go('/api/results', codes['e_maybe.txt']);
+  const real = await go('/api/results', machine({ index: 40 }), ann), told = await go('/api/results?emulated=1', machine({ index: 50, chipset: 'TOLD' }), ann);
+  ok('it knows its owner', real.mine && !box.mine && told.said === true && real.said === false, JSON.stringify(told));
+  for (const [id, t] of [[box.id, sure], [perhaps.id, maybe], [told.id, word]]) {
+    const p = await go('/r/' + id); ok(`page: ${t}`, p.text.includes(t), p.text.slice(900, 1800));
+    ok(`search: ${t}`, (await go('/search')).text.includes(`>${t}</font>`)); }
+  ok('no tag, and no word about real hardware', !/mulated/.test((await go('/r/' + real.id)).text) && !/real (hardware|pc)/i.test((await go('/r/' + real.id)).text + (await go('/search')).text + (await go('/charts')).text));
+  ok('lists', JSON.stringify((await go('/api/names/ann')).results.map(r => r.tag).sort()) === JSON.stringify(['', word]) && (await go('/u/ann')).text.includes(word) && (await go('/me', undefined, ann)).text.includes(word));
+  ok('search: all, without, only', (await ids('/search')).split(',').length === 4 && await ids('/search?emulated=no') === real.id && (await ids('/search?emulated=only')).split(',').length === 3 && await ids('/search?q=86box') === box.id, JSON.stringify([box.id, perhaps.id, real.id, told.id, await ids('/search'), await ids('/search?emulated=no'), await ids('/search?emulated=only'), await ids('/search?q=86box')]));
+
+  /* averages */
+  let t = (await go('/charts?what=cpu&by=cpu_index')).text; ok('charts: left out', />40<\/td>/.test(t) && !/PENTIUM|AM5X86|>45</.test(t) && t.includes('Include them'), t);
+  t = (await go('/charts?what=cpu&by=cpu_index&emulated=1')).text; ok('charts: included', />45<\/td>/.test(t) && t.includes('Leave them out'), t);
+  const n = async (q, code) => (await go('/api/compare' + q, code)).all?.[0].n;
+  ok('compare', await n('', machine({ index: 1 })) === 1 && await n('?emulated=1', machine({ index: 1 })) === 4 && await n('', codes['e_86box.txt']) === 1 && await n('', machine({ index: 40 })) === 0);
+
+  /* the owner, and nobody else */
+  const say = (id, v, who) => go(`/api/results/${id}/emulated`, v, who);
+  ok('only the owner', (await say(real.id, '1')).status === 401 && (await say(real.id, '1', bob)).status === 403 && (await say(box.id, '0', bob)).status === 403 && (await go('/emulated', form({ id: real.id, emulated: '1' }), bob)).status === 403);
+  ok('not from another site', (await go(`/api/results/${real.id}/emulated`, '1', ann, { Origin: 'https://example.org' })).status === 403);
+  await go('/api/results?emulated=1', machine({ index: 40 })); await go('/api/results?emulated=1', machine({ index: 40 }), bob); ok('sending it again changes nothing for others', (await go('/api/results/' + real.id)).said === false);
+  ok('the owner sets it', (await say(real.id, '1', ann)).said === true && (await go('/r/' + real.id)).text.includes(word));
+  ok('the form of the simple page', (await go('/r/' + real.id, undefined, ann)).text.includes('action="/emulated"') && !(await go('/r/' + real.id, undefined, bob)).text.includes('action="/emulated"') && (await go('/emulated', form({ id: real.id }), ann)).to === '/r/' + real.id && !/mulated,/.test((await go('/r/' + real.id)).text));
+  ok('sending it again without the word keeps it', (await go('/api/results', machine({ index: 50, chipset: 'TOLD' }), ann)).said === true);
+
+  /* the admin page overrules */
+  t = (await admin()).text; ok('admin: what was found and said', t.includes('found: 86Box, sender: no') && t.includes('found: possible, sender: no') && t.includes('found: nothing, sender: yes'), t);
+  const was = Buffer.from(await (await worker.fetch(new Request(`https://dbcc.net/r/${perhaps.id}.png`), env)).arrayBuffer());
+  await admin({ id: perhaps.id, do: 'unmark' }); ok('admin: a wrong guess is gone everywhere', !/ossibly/.test((await go('/r/' + perhaps.id)).text) && (await ids('/search?emulated=no')).includes(perhaps.id) && await n('', machine({ index: 1 })) === 2 && (await go('/api/results/' + perhaps.id)).ruling === 0);
+  ok('also in the picture', !was.equals(Buffer.from(await (await worker.fetch(new Request(`https://dbcc.net/r/${perhaps.id}.png`), env)).arrayBuffer())));
+  await admin({ id: perhaps.id, do: 'asfound' }); ok('admin: as found', (await go('/r/' + perhaps.id)).text.includes(maybe));
+  await admin({ id: real.id, do: 'emulated' }); t = (await go('/r/' + real.id)).text; ok('admin: marks one', t.includes('Emulated.') && !t.includes(word) && !(await ids('/search?emulated=no')).includes(real.id));
+  await admin({ id: told.id, do: 'unmark' }); ok('admin: over the sender', !(await go('/r/' + told.id)).text.includes(word));
+
+  /* the simple pages */
+  t = (await go('/show', form({ code: codes['e_86box.txt'] }))).text; ok('simple page before submitting', t.includes(sure) && t.includes('type="checkbox" name="emulated"'));
+  t = await go('/save', form({ code: machine({ index: 60, chipset: 'OLD' }), emulated: '1' })); ok('its box', (await go(t.to)).text.includes(word));
+
+  /* reports without a code */
+  const more = l => report().replace('End of report', () => `Additional Tests\n\nMB Cache          : 512KB WT (21ns/29ns)\n${l}\nRandom access     : L1 21 ns, MB Cache 21 ns, RAM 29 ns\nEnd of report`), of = l => parse(clean(more(l)), D.emulator).emulator;
+  ok('report: a name', of('Emulator          : 86Box')?.name === '86Box' && of('Emulator          : 86Box').certain); ok('report: possible', of('Emulator          : possible (timing)')?.certain === false && of('Emulator          : possible, by the memory timing')?.certain === false);
+  ok('report: worked out from the timing', of('')?.certain === false); ok('report: nothing', parse(clean(report()), D.emulator).emulator === null);
+  ok('a real Am5x86 is no guess', D.emulator({ cacheKB: [16, null, null], cpu: { l1Mode: 'write-back' }, pci: [], mbCache: { kb: 512, l1Ns: 7.5, ns: 66, ramNs: 1139 } }) === null);
+  const id = (await go('/api/results', more('Emulator          : <B>X</B>'))).id; t = (await go('/r/' + id)).text; ok('its name stays text', t.includes('Emulated (&#60;B&#62;X') && !t.includes('<B>X'), t.slice(0, 900));
+
+  /* the displays */
+  const { judged } = await import('../public/emulator.js'), { report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js');
+  const texts = r => { const all = []; screen(r, '', (tag, a, text) => { if (text) all.push([a.x, a.y, text]); return { append() {} }; }); return all; }, at = (l, r) => shown(r).split('\n').filter(x => x.startsWith('Emulator')).join() === l;
+  for (const [what, r, want] of [['certain', D.decode(codes['e_86box.txt']), '86Box'], ['possible', D.decode(codes['e_maybe.txt']), 'possible (timing)'], ['a report', parse(clean(more('Emulator          : 86Box'))), '86Box'], ['the sender', judged(parse(clean(more('')), D.emulator), { said: true }), 'yes, says the submitter']]) {
+    ok(`display: ${what}`, at(`Emulator          : ${want}`, r) && texts(r).some(([x, y, s]) => x === 18 && y === 151 && s === 'Emulator') && texts(r).some(([, y, s]) => y === 151 && s === ': ' + want), JSON.stringify([shown(r).match(/Emul.*/), texts(r).filter(x => x[1] === 151)])); }
+  const off = judged(parse(clean(more('Emulator          : 86Box'))), { ruling: 0 }); ok('display: overruled', at('', off) && !texts(off).some(x => /Emulator/.test(x[2])));
+}),
+group('an older database', async () => {
+  /* What the live one goes through: the tables as they were, then src/emulator.sql */
+  const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(':memory:'), now = readFileSync(at('../src/schema.sql'), 'utf8'), old = now.replace(/^  (said|ruling|emulator) .*\n/gm, '').replace(/,( *--.*\n\);)/, '$1');
+  const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(x => x.name).sort().join();
+  db.exec(old); const before = columns('results'); db.exec(readFileSync(at('../src/emulator.sql'), 'utf8')); const got = columns('results') + columns('facts');
+  db.exec('DROP TABLE results; DROP TABLE facts'); db.exec(now); ok('the same columns after the change', got === columns('results') + columns('facts') && before !== columns('results'), got);
 }),
 group('limit', async ({ dos }) => {
   /* 45: a new minute can start in between, and then one of the two still gets more than 20 */

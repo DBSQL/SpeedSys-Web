@@ -3,6 +3,7 @@
  * lines, letters and PNG file. The screen itself is laid out in ../public/screen.js. */
 import { screen } from '../public/screen.js';
 import { average } from '../public/text.js';
+import { tag } from '../public/emulator.js';
 import { FONT } from './font.js';
 
 /* The colours of style.css; at most 16, so that a dot takes 4 bits */
@@ -79,7 +80,7 @@ export function small(r, address) {
   p.frame(0, 0, 468, 60, 'cyan');
   const mhz = c.mhz ? ` ${c.mhz} MHz` : '';
   p.text(8, 6, cut(c.name || 'Unknown processor', 37 - mhz.length) + mhz, 'white', 2);
-  const speed = r.memory && average(r.memory, s => s.memory), odd = r.windows ? 'under Windows' : r.v86 ? 'in V86 mode' : r.unverified ? 'not verified' : '';
+  const speed = r.memory && average(r.memory, s => s.memory), odd = cut(tag(r.emulator).replace(', says the submitter', ''), 30) || (r.windows ? 'under Windows' : r.v86 ? 'in V86 mode' : r.unverified ? 'not verified' : '');
   let x = 8;
   for (const [k, v] of [['CPU', c.benchmark && short(c.benchmark)], ['MEM', speed && speed.toFixed(0) + 'MB/s'], ['HDD', r.disk && r.disk.index && short(r.disk.index)]]) {
     if (!v) continue;

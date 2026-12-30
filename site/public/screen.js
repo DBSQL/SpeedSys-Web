@@ -38,7 +38,8 @@ export function screen(r, address = '', make = svg) {
   row(104, 'Hard drive', d && (d.sizeMB ? mb(d.sizeMB) : 'found')); if (d) { text(18, 112, '└─Model'); text(96, 112, `: ${cut(d.model || 'Unknown', 33)}`); }
   row(120, 'Chipset', r.chipset || 'Unknown'); row(128, 'OS version', r.os);
   /* The notes below: eleven lines */
-  [...x.system.filter(([k]) => !/multiplier|L1 cache|Random access/.test(k)), ...x.drive].slice(0, 12)
+  const emulator = ([k]) => k === 'Emulator';
+  [...x.system.filter(emulator), ...x.system.filter(l => !emulator(l) && !/multiplier|L1 cache|Random access/.test(l[0])), ...x.drive].slice(0, 12)
     .forEach(([k, v], i) => { text(18, 144 + i * 8, k); text(126, 144 + i * 8, `: ${cut(v, 27)}`); });
   frame(8, 244, 304, 275); text(18, 249, `System Speed Test  Ver ${r.version}`);
   text(18, 263, r.windows ? 'Tested under Windows' : r.v86 ? 'Tested in V86 mode' : r.unverified ? 'From a text report, not verified' : 'From a result code', r.windows || r.v86 || r.unverified ? 'yellow' : 'white');

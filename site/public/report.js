@@ -22,9 +22,11 @@ const LABELS = {
     'Linear read speed', 'Min/Max read speed', 'Linear write speed', 'Min/Max write speed', 'Buffered read speed', 'Hard Drive speed index'],
   drives: ['Firmware Revision', 'Maximum Transfer Mode', 'Selected DMA Transfer Mode'],
   modules: ['Memory Module Size', 'Memory Type', 'SDRAM Cycle time (tCYC)', 'Manufacturer', "Manufacturer's Part Number"],
-  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM',
-    'ATA registers', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
+  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM', 'OptionROM', 'UserROM',
+    'ATA registers', 'ATA 16-bit raw', 'ATA 32-bit raw', 'ATA commands', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
 };
+/* Older names, shown as the newer ones. clean() keeps them, so that a saved report stays the same text */
+const RENAMED = { OptionROM: 'Option ROM', UserROM: 'Option ROM', 'ATA 16-bit data': 'ATA 16-bit raw', 'ATA 32-bit data': 'ATA 32-bit raw', 'ATA command': 'ATA commands' };
 const DRAWN = ['read', 'verify', 'write'], SPED = ['read', 'write', 'move'];
 LABELS.graph = [...DRAWN.map(k => `Drive ${k}`), ...['', ' MMX'].flatMap(x => SPED.map(k => `Memory ${k}${x}`)), 'Memory first block'];
 const bad = text => { throw new Error(text); };
@@ -108,7 +110,7 @@ export function parse(text, find) {
     isa: { mhz: num(more('ISA bus clock'), /([\d.]+) MHz/), ns: null, readNs: num(more('ISA 8-bit read')) ?? num(more('ISA bus clock'), /read ([\d.]+) ns/) },
     pciBus: clock('PCI bus clock'), agpBus: clock('AGP bus clock'), video: null,
     mbCache: cache ? { kb: size(cache) || 0, mode: way(cache), l1Ns: num(access, /L1 ([\d.]+) ns/), ns: num(access, /MB Cache ([\d.]+) ns/) ?? num(cache, /\(([\d.]+)ns\//), ramNs: num(access, /RAM ([\d.]+) ns/) ?? num(cache, /\/([\d.]+)ns\)/) } : null,
-    memory: null, disk: disk(), modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [l[1], l[2]]),
+    memory: null, disk: disk(), modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [RENAMED[l[1]] || l[1], l[2]]),
     pci: out.filter(l => l[0] === 'pci' && l[2].startsWith('VEN_')).map(([, , l]) => {
       const [, vendor, device, revision, sub] = /VEN_(.{4}), DEV_(.{4}), REV_(.{2})(?:, SUBSYS_(.{8}))?/.exec(l), has = sub && sub !== '00000000';
       return { vendor, device, revision, subVendor: has ? sub.slice(4) : null, subDevice: has ? sub.slice(0, 4) : null };

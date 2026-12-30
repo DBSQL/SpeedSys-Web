@@ -2,7 +2,7 @@
  * letters of 6 x 8 dots, but drawn sharp in every size. Every text is set as text. */
 import { svg } from './chart.js';
 import { DRIVES, PROCESSORS, WIDE, labels, place, scale } from './marks.js';
-import { average, clock, kbs, levels, mb, modes, notes, steps, videoWrites } from './text.js';
+import { average, clock, controller, kbs, levels, mb, modes, notes, steps, videoWrites } from './text.js';
 
 const has = v => v !== null && v !== undefined;
 const step = max => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].find(s => s * p >= max * .999) * p; };
@@ -25,28 +25,47 @@ export function screen(r, address = '', make = svg) {
   root.append(make('rect', { x: 616 - r.version.length * 6 - 28, y: 0, width: r.version.length * 6 + 32, height: 8, class: 'black' })); text(616, 0, `Ver ${r.version}`, 'white', true);
   if (address) { add('rect', { x: 14, y: 0, width: address.length * 6 + 8, height: 8, class: 'black' }); text(18, 0, address, 'green'); }
 
-  /* The system */
-  frame(8, 11, 304, 140); add('path', { d: 'M8 51.5H304', class: 'f' });
-  const row = (y, k, v, at = 14) => { if (v) { text(18, y, k); text(18 + 6 * (at - 1), y, `: ${cut(v, 46 - at)}`); } };
-  row(16, 'Processor', `${cut(c.name || 'Unknown', 24)}${c.mhz ? `  ${c.mhz} MHz` : ''}`);
-  row(24, 'CPUID (TFMS)', c.cpuid);
-  row(32, 'CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', '));
-  row(40, 'Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`);
-  row(56, 'Memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row(64, 'Memory speed', has(r.memoryBandwidth) && `${r.memoryBandwidth.toFixed(2)} MB/s`);
-  const wrote = videoWrites(r); row(72, 'VGA write', wrote.length && `${wrote.map(([mode, v]) => `${mode} ${(v / 1024).toFixed(v < 102400 ? 1 : 0)}`).join(', ')} MB/s`);
-  row(80, 'Mainboard', r.board || 'Unknown');
-  row(88, 'BIOS', r.bios && `${r.biosDate ? `${r.biosDate} ` : ''}${r.bios}`);
-  row(104, 'Hard drive', d && (d.sizeMB ? mb(d.sizeMB) : 'found')); if (d) { text(18, 112, '└─Model'); text(96, 112, `: ${cut(d.model || 'Unknown', 33)}`); }
-  row(120, 'Chipset', r.chipset || 'Unknown'); row(128, 'OS version', r.os);
-  /* The notes below: eleven lines */
-  const emulator = ([k]) => k === 'Emulator';
-  /* All bus clocks in one line, and the video memory has its own above */
-  const buses = [['ISA', r.isa], ['PCI', r.pciBus], ['AGP', r.agpBus]].filter(([, b]) => clock(b)), isBus = ([k]) => / bus clock$/.test(k);
-  if (buses.length > 1) x.system.splice(x.system.findIndex(isBus), 0, [buses.map(b => b[0]).join('/'), `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`]);
-  [...x.system.filter(emulator), ...x.system.filter(l => !emulator(l) && !/multiplier|L1 cache|Random access|^VGA mode/.test(l[0]) && !(buses.length > 1 && isBus(l))), ...x.drive.filter(l => !/^ATA /.test(l[0]))].slice(0, 12)
-    .forEach(([k, v], i) => { text(18, 144 + i * 8, k); text(126, 144 + i * 8, `: ${cut(v, 27)}`); });
-  frame(8, 244, 304, 275); text(18, 249, `System Speed Test  Ver ${r.version}`);
-  text(18, 263, r.windows ? 'Tested under Windows' : r.v86 ? 'Tested in V86 mode' : r.picture ? 'From a picture, not verified' : r.unverified ? 'From a text report, not verified' : 'From a result code', r.windows || r.v86 || r.unverified ? 'yellow' : 'white');
+  /* The boxes on the left: processor, mainboard, video, storage, ROMs. A line is [label, value, colour, more, its colour, where the : is] */
+  const val = k => (x.system.find(l => l[0] === k) || [])[1], line = (k, v, color, more = '', tint, at = 13) => v ? [[k, String(v), color, more, tint, at]] : [];
+  /* All bus clocks are in one line */
+  const buses = [['ISA', r.isa], ['PCI', r.pciBus], ['AGP', r.agpBus]].filter(([, b]) => clock(b)), bus = buses.length === 1 ? `${buses[0][0]} bus clock` : '';
+  /* A ROM is slow, and its time orange, if it takes twice as long as the fastest and 50 ns more */
+  const roms = x.system.flatMap(([k, v]) => { const m = /^(?:VGA BIOS|Option ROM|SYS BIOS)$/.test(k) && /^([0-9A-F]{4},[\d.]+KB)(?:,(\d+)ns)?(?:, ?(.*))?$/.exec(v); return m ? [{ kind: k[0], place: m[1], ns: m[2] && +m[2], name: m[3] || '' }] : []; });
+  const best = Math.min(...roms.map(o => o.ns || Infinity)), rom = (o, k) => {
+    const slow = o.ns >= best * 2 && o.ns - best >= 50, time = o.ns ? `,${o.ns}ns` : '', own = o.name && ` ${o.name}`;
+    return [[k, o.place + (slow ? ',' : time + own), 'white', slow ? time.slice(1) : '', 'brown', 8, slow ? own : '']];
+  };
+  const bios = (r.bios || '').replace(/,? inc\.?$/i, '');
+  const boxes = [[
+    ...line('Processor', `${cut(c.name || 'Unknown', 22)}${c.mhz ? `  ${c.mhz} MHz` : ''}`), ...line('CPUID (TFMS)', c.cpuid),
+    ...line('CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', ')),
+    ...line('Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`), ...line('CPU bugs', c.bugs.join(', ')),
+  ], [
+    ...line('Mainboard', r.board), ...line('BIOS', bios && cut(bios, r.biosDate ? 21 : 32), 'white', r.biosDate && ` (${r.biosDate})`, 'green'), ...line('Chipset', r.chipset), ...line('OS version', r.os),
+    ...line('Emulator', val('Emulator')), ...line('MB Cache', val('MB Cache')), ...line('Memory size', has(r.memoryMB) && `${r.memoryMB} MB`),
+    ...line(bus || buses.map(b => b[0]).join('/'), bus ? val(bus) : buses.length && `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`), ...line('Memory manager'.slice(0, 13), r.v86 && 'V86 mode, may slow the tests'),
+  ], [
+    ...line('Video', r.videoCard), ...videoWrites(r).flatMap(([mode, v]) => line(`VGA mode ${mode}`, `${(v / 1024).toFixed(v < 102400 ? 1 : 0)} MB/s`)),
+  ], [
+    ...line('Storage Ctl1', controller(r)), ...line('Hard drive', d && `${(d.sizeMB ? mb(d.sizeMB) : 'found').padEnd(11)}${d.model || ''}`.trim()),
+  ], [
+    ...roms.filter(o => o.kind === 'V').flatMap(o => rom(o, 'VGA BIOS')), ...roms.filter(o => o.kind === 'O').slice(0, 6).flatMap((o, i) => rom(o, `Opt ROM${i + 1}`)), ...roms.filter(o => o.kind === 'S').flatMap(o => rom(o, 'SYS BIOS')),
+  ]].filter(b => b.length);
+  /* 8 lines between the boxes, or none if they would not fit. What is below 286 is only in the report */
+  const gap = boxes.reduce((h, b) => h + b.length * 8 + 16, 2) <= 286 ? 8 : 0;
+  let top = 10;
+  for (const b of boxes) {
+    const fit = b.slice(0, Math.max(0, Math.floor((286 - top - 8) / 8)));
+    if (!fit.length) break;
+    fit.forEach(([k, v, color, more, tint, at, rest = ''], i) => {
+      const y = top + 6 + i * 8, start = 18 + at * 6, room = 47 - at - 2 - more.length, t = cut(v, room);
+      text(18, y, k); text(start, y, `: ${t}`, color); text(start + 12 + t.length * 6, y, more, tint); text(start + 12 + (t.length + more.length) * 6, y, cut(rest, room - t.length));
+    });
+    frame(8, top, 304, top + 8 + fit.length * 8); top += 8 + fit.length * 8 + gap;
+    if (fit.length < b.length) break;
+  }
+  frame(8, 292, 366, 323); text(18, 296, `System Speed Test  Ver ${r.version}`);
+  text(18, 312, r.windows ? 'Tested under Windows' : r.v86 ? 'Tested in V86 mode' : r.picture ? 'From a picture, not verified' : r.unverified ? 'From a text report, not verified' : 'From a result code', r.windows || r.v86 || r.unverified ? 'yellow' : 'white');
 
   /* The bars. Labels are in columns of 6 dots */
   const bar = (top, name, v, sets) => {
@@ -61,7 +80,7 @@ export function screen(r, address = '', make = svg) {
       text(x0, y[m.row], m.name);
     }
   };
-  bar(291, 'Processor benchmark', c.benchmark, PROCESSORS); bar(395, 'Hard drive speed', d && d.index, DRIVES);
+  bar(331, 'Processor benchmark', c.benchmark, PROCESSORS); bar(403, 'Hard drive speed', d && d.index, DRIVES);
 
   /* Dotted lines, the scale on the right and curves. Texts go over them, as there */
   const plot = (x0, y0, x1, y1, unit, lines, down, across, curves, clear) => {
@@ -80,6 +99,11 @@ export function screen(r, address = '', make = svg) {
     if (graphs.length) plot(313, 12, 622, 259, step(max / 4.6), 32, [1, 2, 3, 4, 5, 6, 7].map(i => 313 + i * 38.6), (i, n) => 313 + i * 309 / (n - 1), graphs, 24);
     text(318, 16, `HDD <${cut(d.model || 'Unknown', 26)}>`); text(618, 16, d.test === 'full' ? 'FULL TEST' : 'FAST TEST', 'yellow', true);
     text(318, 24, cut([can.modes.replace(/ \(.*?\)/, ''), d.firmware && `Firmware: ${d.firmware}`].filter(Boolean).join('  '), 50));
+    /* As in SPEEDSYS the numbers end in one column and the units start in the next */
+    const speeds = (y, k, v, color) => {
+      const m = /^(.*\d) ([KM]B\/s|[mnu]s)$/.exec(v); text(318, y, k, color); text(456, y, ':', color);
+      if (m) { text(537, y, m[1], color, true); text(540, y, m[2], color); } else text(v === 'NA' ? 537 : 564, y, v, color, true);
+    };
     const ms = v => `${v.toFixed(2)} ms`, both = has(d.averageSeekMs) || has(d.maxSeekMs);
     const list = [['red', 'Average/Max seek time', both && `${d.averageSeekMs ?? '-'} / ${has(d.maxSeekMs) ? ms(d.maxSeekMs) : '-'}`], ['magenta', 'Random seek time', has(d.randomSeekMs) && ms(d.randomSeekMs)],
       ['dgreen', 'Track-to-track seek', has(d.trackToTrackMs) && ms(d.trackToTrackMs)], ['blue', 'Random access time', has(d.randomAccessMs) && ms(d.randomAccessMs)],
@@ -87,9 +111,9 @@ export function screen(r, address = '', make = svg) {
       ['yellow', 'Linear read speed', has(d.read.average) && kbs(d.read.average)], ['lgray', 'Linear write speed', has(d.write.average) && kbs(d.write.average)]].filter(l => l[2]);
     /* Below them how fast the interface is. The PIO modes are only in the report. A code without a data speed says that it did not work */
     const ata = k => (x.drive.find(l => l[0] === k) || [])[1], speed = v => v ? (/[\d.]+ [KM]B\/s/.exec(v) || ['NA'])[0] : r.more ? null : 'NA', regs = ata('ATA registers');
-    if (regs) [['ATA register access', regs.split(',')[0]], ['ATA command time', (/^[\d.]+ us/.exec(ata('ATA command') || '') || [])[0]], ['ATA 16-bit data', speed(ata('ATA 16-bit data'))], ['ATA 32-bit data', speed(ata('ATA 32-bit data'))]]
-      .filter(l => l[1]).forEach(([k, v], i) => { const y = 35 + (list.length + i) * 8; text(318, y, k, 'cyan'); text(456, y, `: ${v}`, 'cyan'); });
-    list.forEach(([color, k, v], i) => { text(318, 32 + i * 8, k, color); text(456, 32 + i * 8, ':', color); text(564, 32 + i * 8, v, color, true); });
+    if (regs) [['ATA registers', regs.split(',')[0]], ['ATA commands', (/^[\d.]+ us/.exec(ata('ATA commands') || '') || [])[0]], ['ATA 16-bit raw', speed(ata('ATA 16-bit raw'))], ['ATA 32-bit raw', speed(ata('ATA 32-bit raw'))]]
+      .filter(l => l[1]).forEach(([k, v], i) => speeds(32 + (list.length + i) * 8, k, v, 'cyan'));
+    list.forEach(([color, k, v], i) => speeds(32 + i * 8, k, v, color));
     if (graphs.length) { text(318, 261, 'Start of the drive'); text(618, 261, 'End   (KB/s)', 'white', true); } else text(318, 261, r.picture ? 'The graph could not be read' : 'A text report has no drive graph');
   } else text(318, 16, 'No drive was tested');
 

@@ -86,9 +86,9 @@ export function notes(r) {
     ],
     drive: [
       ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns${pio(a.registerPio)}`),
-      ...row('ATA 16-bit data', a && has(a.data16Ns) && `${a.data16Ns} ns${pio(a.dataPio)}, ${kbs(a.data16KBs)}`),
-      ...row('ATA 32-bit data', a && has(a.data32Ns) && `${a.data32Ns} ns, ${kbs(a.data32KBs)}`),
-      ...row('ATA command', a && has(a.commandUs) && `${n(tenths(a.commandUs), 1)} us`),
+      ...row('ATA 16-bit raw', a && has(a.data16Ns) && `${a.data16Ns} ns${pio(a.dataPio)}, ${kbs(a.data16KBs)}`),
+      ...row('ATA 32-bit raw', a && has(a.data32Ns) && `${a.data32Ns} ns, ${kbs(a.data32KBs)}`),
+      ...row('ATA commands', a && has(a.commandUs) && `${n(tenths(a.commandUs), 1)} us`),
       ...row(d && d.sequential ? `Read ${d.sequential.map(s => s.sectors).join('/')} sect.` : '', d && d.sequential && `${d.sequential.map(s => has(s.kbs) ? s.kbs : '-').join(' / ')} KB/s`),
       ...row('Random 4 KB reads', d && has(d.random4KPerSecond) && `${n(d.random4KPerSecond, 1)} per s, ${Math.floor(d.random4KPerSecond * 4)} KB/s`),
     ],

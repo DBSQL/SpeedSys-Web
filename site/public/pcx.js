@@ -68,7 +68,8 @@ export function texts({ w, h, px }) {
       if (!l) { if (bits[x]) { ink = x; if (run && x - run.end < 6 && !run.text.endsWith('?')) run.text += '?'; } x++; continue; }
       const wide = l === '(r)' ? 9 : 6;
       const gap = run ? x - run.end : 99;
-      if (gap > 20) { run = { y, x, color: c, text: (x - ink < 7 ? '?' : '') + l, end: x + wide }; out.push(run); } else { run.text += (gap >= 2 ? ' ' : '') + (ink >= run.end && x - ink < 7 && !run.text.endsWith('?') ? '?' : '') + l; run.end = x + wide; }
+      /* The frame at the right of the left boxes ends a text */
+      if (gap > 20 || y < 284 && x > 308 && run.x < 304) { run = { y, x, color: c, text: (x - ink < 7 ? '?' : '') + l, end: x + wide }; out.push(run); } else { run.text += (gap >= 2 ? ' ' : '') + (ink >= run.end && x - ink < 7 && !run.text.endsWith('?') ? '?' : '') + l; run.end = x + wide; }
       x += wide;
     }
   }
@@ -140,27 +141,33 @@ function curves({ w, px: dots }, all, found) {
   return out.length ? ['Graphs from the picture', ...out] : [];
 }
 
-/* 4.80's screen has the bus clocks in one line, and the speeds of writing to video memory. The report has a line for each */
+/* 4.80's screen has the bus clocks in one line, and the speeds of writing to video memory. The report has a line for each,
+ * and other names for some */
 export function split(label, value) {
   const buses = /^((?:ISA|PCI)(?:\/(?:PCI|AGP))+)(?: bus)?$/.exec(label);
   if (buses) {
     const names = buses[1].split('/'), clocks = value.replace(/ MHz$/, '').split(/ ?\/ ?/);
     return names.length === clocks.length && clocks.every(c => /^~?\d+\.\d+$/.test(c)) ? names.map((n, i) => [`${n} bus clock`, `${clocks[i]} MHz`]) : [];
   }
+  if (/^VGA mode (13h|X|101h)$/.test(label) && /^\d+(\.\d)? MB\/s$/.test(value)) return [[label, `${value}, 32 bits`]];
+  if (label === 'Storage Ctl1') return value === 'Unknown' ? [] : [['Storage Ctrl', value]];
+  const rom = /^(VGA BIOS|SYS BIOS|Opt ROM\d)$/.test(label) && /^([0-9A-F]{4},[\d.]+KB)(?:, ?(\d+ns))?(?: (.+))?$/.exec(value);
+  if (rom) return [[label.startsWith('Opt') ? 'Option ROM' : label, rom.slice(1).filter(Boolean).join(',').replace(/,([^,]*)$/, rom[3] ? ', $1' : ',$1')]];
   if (label === 'VGA write') return [...value.matchAll(/\b(13h|X|101h) (\d+(?:\.\d)?)(?=,| MB\/s$)/g)].map(m => [`VGA mode ${m[1]}`, `${m[2]} MB/s, 32 bits`]);
   return [[label, value]];
 }
 
 /* The ATA lines in the drive's window, as the report's: four of them, or two in the first builds of 4.80.
- * The window's frame is as near as a letter's dot and of the same colour, so there can be a ? before them */
+ * The window's frame is as near as a letter's dot and of the same colour, so there can be a ? before them.
+ * They get the older names of the report, so that the same picture always gives the same text. parse() has the newer ones */
 export function ataLines(texts) {
   const get = label => { for (const t of texts) { const m = /^\??(ATA [^:]*?) ?: ?(.*)$/.exec(t); if (m && m[1] === label) return m[2]; } return ''; };
   const out = [], put = (k, v, ok) => { if (ok.test(v)) out.push([k, v]); };
   const data = (bits, v) => put(`ATA ${bits}-bit data`, v === 'NA' ? bits === 16 ? 'not readable' : 'not supported' : v, /^\d+(\.\d+)? [KM]B\/s$|^not /);
   const [ns, us] = (get('ATA register/command') || get('ATA register')).split(/ ?\/ ?/), two = get('ATA 16-bit/32-bit').replace(/^(\d+) ?\/ ?(\d+ KB\/s)$/, '$1 KB/s / $2').split(/ \/ /);
-  put('ATA registers', get('ATA register access') || ns, /^\d+ ns$/);
-  data(16, get('ATA 16-bit data') || (get('ATA data') === 'not readable' ? 'NA' : two[0])); data(32, get('ATA 32-bit data') || two[1] || '');
-  put('ATA command', get('ATA command time') || us || '', /^\d+\.\d+ us$/);
+  put('ATA registers', get('ATA registers') || get('ATA register access') || ns, /^\d+ ns$/);
+  data(16, get('ATA 16-bit raw') || get('ATA 16-bit data') || (get('ATA data') === 'not readable' ? 'NA' : two[0])); data(32, get('ATA 32-bit raw') || get('ATA 32-bit data') || two[1] || '');
+  put('ATA command', get('ATA commands') || get('ATA command time') || us || '', /^\d+\.\d+ us$/);
   return out;
 }
 
@@ -171,8 +178,9 @@ export function fromPicture(image) {
   const out = [`System Speed Test  Ver ${version[1]}${version[2] ? ` beta ${version[2]}` : ''}`, 'Picture : screen'], more = [];
   const put = (k, v) => { if (v) out.push(`${k} : ${v}`); }, note = (k, v) => { if (v) more.push(`${k} : ${v}`); };
 
-  /* The two boxes on the left */
-  const left = lines(all, 9, 304, 12, 244), find = (re, from = left) => { for (const l of from) { const m = re.exec(l.text); if (m) return m; } return null; };
+  /* The boxes on the left. They end at the message window, which newer versions have at the height of the memory graph */
+  const five = all.some(r => r.color === 15 && r.text === 'Processor benchmark' && r.y > 340) || all.some(r => r.x < 100 && r.y > 284 && r.y < 330 && /^(System Speed Test|Tests? complete|Press |Use keys)/.test(r.text));
+  const left = lines(all, 9, 304, 12, five ? 286 : 244), find = (re, from = left) => { for (const l of from) { const m = re.exec(l.text); if (m) return m; } return null; };
   const value = (re, ok) => { const m = find(re), v = m ? m[1].trim() : ''; return ok && !ok.test(v) ? '' : v; };
   put('Processor', value(/^Processor ?: ?(.*)/).replace(/\(tm\) (?=XP|III)/, '(tm)').replace(/ ?\?/g, '') || 'Unknown');
   const clock = find(/^Extern\. clock ?: ?(\d+\.\d+ MHz) x\D{0,3}(\d+\.\d+)$/); if (clock) put('External clock', `${clock[1]} x ${clock[2]}`); put('CPUID (TFMS)', value(/^CPUID \(TFMS\) ?: ?(.*)/));
@@ -185,7 +193,7 @@ export function fromPicture(image) {
 
   /* The drives, and which one was tested */
   const box = c => lines(all, 313, 622, 12, 272, c), head = box(15).map(l => /^HDD ?(\d) ?(?:<(.*?)>?)?( FAST| FULL|$)/.exec(l.text)).find(Boolean);
-  const drives = left.map(l => /^Hard drive (\d) ?: ?(.*)$/.exec(l.text)).filter(Boolean), models = left.map(l => /Model \([PS][MS]\) ?: ?(.*)$/.exec(l.text)).filter(Boolean).map(m => m[1]);
+  const drives = left.map(l => /^Hard drive (\d) ?: ?(.*)$/.exec(l.text)).filter(Boolean), models = left.map(l => /(?:Model \([PS][MS]\)|^[PSTQ]:[MS] ATAdevice) ?: ?(.*)$/.exec(l.text)).filter(Boolean).map(m => m[1]);
   const tested = head ? drives.find(d => d[1] === head[1]) || [0, head[1], ''] : null;
   if (tested) {
     const own = /^(\d+(?:\.\d+)? [KMGT]B) (?!\d+C )(.+)$/.exec(tested[2]), size = /\d+(\.\d+)? [KMG]B/.exec(tested[2]);
@@ -208,8 +216,9 @@ export function fromPicture(image) {
   } else more.unshift('Additional Tests');
 
   put('Mainboard chipset', value(/^Chipset ?: ?(.*)/)); put('Mainboard model', value(/^Mainboard ?: ?(.*)/));
+  if (five && find(/^Memory manage/)) put('CPU is in V86 mode', 'Yes');
   put('BIOS vendor', value(/^BIOS ?: ?(.*)/)); put('OS version', value(/^OS version ?: ?(.*)/));
-  for (const l of [...left, ...lines(all, 9, 366, 356, 395, 15)]) { const m = /^([A-Z][^:]*?) ?: ?(.+)$/.exec(l.text); if (m && !/\?/.test(m[2].replace(/\?$/, l.y > 130 ? '' : '?'))) split(m[1], m[2]).forEach(l => note(...l)); }
+  for (const l of [...left, ...(five ? [] : lines(all, 9, 366, 356, 395, 15))]) { const m = /^([A-Z][^:]*?) ?: ?(.+)$/.exec(l.text); if (m && !/\?/.test(m[2].replace(/\?$/, l.y > 130 ? '' : '?'))) split(m[1], five ? m[2].replace(/ ?\?$/, '') : m[2]).forEach(l => note(...l)); }
 
   /* The memory: averages of reading, writing and moving, one line for each cache */
   const right = lines(all, 373, 622, 281, 472, 15), speeds = right.map(l => /^(.*cache.*?|Memory throughput) ?-? ?(\d+\.\d+) MB\/s/i.exec(l.text)).filter(Boolean), ram = speeds.find(m => /^Memory/.test(m[1]));

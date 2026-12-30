@@ -2,7 +2,7 @@
  * and empty database, because the limits count per server. */
 import { createRequire } from 'node:module';
 import net from 'node:net';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { crc32, inflateSync } from 'node:zlib';
 import { format2, full, machine, report } from './encode.mjs';
@@ -493,7 +493,7 @@ group('emulators', async () => {
   const { judged } = await import('../public/emulator.js'), { report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js');
   const texts = r => { const all = []; screen(r, '', (tag, a, text) => { if (text) all.push([a.x, a.y, text]); return { append() {} }; }); return all; }, at = (l, r) => shown(r).split('\n').filter(x => x.startsWith('Emulator')).join() === l;
   for (const [what, r, want] of [['certain', D.decode(codes['e_86box.txt']), '86Box'], ['possible', D.decode(codes['e_maybe.txt']), 'possible (timing)'], ['a report', parse(clean(more('Emulator          : 86Box'))), '86Box'], ['the sender', judged(parse(clean(more('')), D.emulator), { said: true }), 'yes, says the submitter']]) {
-    ok(`display: ${what}`, at(`Emulator          : ${want}`, r) && texts(r).some(([x, y, s]) => x === 18 && y === 151 && s === 'Emulator') && texts(r).some(([, y, s]) => y === 151 && s === ': ' + want), JSON.stringify([shown(r).match(/Emul.*/), texts(r).filter(x => x[1] === 151)])); }
+    ok(`display: ${what}`, at(`Emulator          : ${want}`, r) && texts(r).some(([x, y, s], i, l) => x === 18 && s === 'Emulator' && l[i + 1][1] === y && l[i + 1][2] === ': ' + want), JSON.stringify([shown(r).match(/Emul.*/), texts(r).filter(x => x[0] < 310)])); }
   const off = judged(parse(clean(more('Emulator          : 86Box'))), { ruling: 0 }); ok('display: overruled', at('', off) && !texts(off).some(x => /Emulator/.test(x[2])));
 }),
 group('an older database', async () => {
@@ -565,16 +565,16 @@ group('limit', async ({ dos }) => {
   const no = undefined;
   want('format 2', decode(format2()), { page: { 'ISA clock': '8.33 MHz', '8-bit ISA read': '825 ns', 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', 'VGA X write': '7.42 MB/s', 'VGA 101h write': '14 MB/s', 'Register speed': 'PIO 0 estimate' },
     text: { 'ISA bus clock': '8.33 MHz (120 ns)', 'PCI bus clock': '33.33 MHz', 'AGP bus clock': '~66.67 MHz', 'VGA mode 13h': '7.43 MB/s, 32 bits', 'VGA mode 101h': '14.00 MB/s, 32 bits', 'ATA registers': '2000 ns, ~PIO 0' },
-    screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA write': '13h 7.4, X 7.4, 101h 14.0 MB/s', 'ISA bus clock': null, 'PCI bus clock': null, 'VGA mode 13h': null } });
+    screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA mode 13h': '7.4 MB/s', 'VGA mode X': '7.4 MB/s', 'VGA mode 101h': '14.0 MB/s', 'ISA bus clock': null, 'PCI bus clock': null } });
   want('an LPC board', decode(format2({ isa: 0, isaRead: 0, agp: 0, agpGuess: 0, video: [120000, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': '33.33 MHz', 'AGP clock': no, 'VGA 13h write': '117.19 MB/s', 'VGA X write': no },
-    text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': '33.33 MHz', 'AGP bus clock': no, 'VGA mode X': no }, screen: { 'PCI bus clock': '33.33 MHz', 'VGA write': '13h 117 MB/s', 'ISA bus clock': null } });
-  want('no bus found', decode(format2({ isa: 0, pci: 0, agp: 0, agpGuess: 0, video: [0, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': no, 'VGA 13h write': no }, text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': no }, screen: { 'ISA bus clock': null, 'VGA write': null } });
+    text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': '33.33 MHz', 'AGP bus clock': no, 'VGA mode X': no }, screen: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '117 MB/s', 'VGA mode X': null, 'ISA bus clock': null } });
+  want('no bus found', decode(format2({ isa: 0, pci: 0, agp: 0, agpGuess: 0, video: [0, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': no, 'VGA 13h write': no }, text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': no }, screen: { 'ISA bus clock': null, 'VGA mode 13h': null } });
   { const r = decode(codes['n_81.txt']); ok('format 1: no new values', r.pciBus === null && r.video === null && !/VGA mode|PCI bus/.test(shown(r))); }
 
   const with_ = l => parse(clean(report().replace('End of report', () => `Additional Tests\n\n${l}\n\nEnd of report`)));
   const fresh = with_('ISA bus clock     : 8.33 MHz (120 ns)\nPCI bus clock     : 33.33 MHz\nAGP bus clock     : ~66.67 MHz\nISA 8-bit read    : 825 ns\nVGA mode 13h      : 6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits\nVGA mode X        : 6.30 / 7.00 / 7.42 MB/s, 8/16/32 bits\nVGA mode 101h     : 12.00 / 13.00 / 14.00 MB/s, 8/16/32 bits');
   ok('a report: values', JSON.stringify([fresh.isa.mhz, fresh.pciBus, fresh.agpBus, fresh.video]) === '[8.33,{"mhz":33.33,"estimated":false},{"mhz":66.67,"estimated":true},{"mode13h":7608,"modeX":7598,"mode101h":14336}]', JSON.stringify([fresh.pciBus, fresh.agpBus, fresh.video]));
-  want('a report', fresh, { page: { 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', Video: 'Video M6' }, text: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits', Video: 'Video M6' }, screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA write': '13h 7.4, X 7.4, 101h 14.0 MB/s' } });
+  want('a report', fresh, { page: { 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', Video: 'Video M6' }, text: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits', Video: 'Video M6' }, screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', Video: 'Video M6', 'VGA mode 13h': '7.4 MB/s', 'VGA mode 101h': '14.0 MB/s' } });
   for (const how of ['not measured', 'not found']) want(`ISA ${how}`, with_(`ISA bus clock     : ${how}, read 825 ns\nMB Cache          : 256KB`), { page: { 'ISA clock': no, '8-bit ISA read': no }, text: { 'ISA bus clock': no, 'MB Cache': '256KB' }, screen: { 'ISA bus clock': null, 'MB Cache': '256KB' } });
   want('an old PIO estimate', with_('ATA registers     : 1200 ns, <PIO 0'), { text: { 'ATA registers': '1200 ns, ~PIO 0' } });
   ok('the video card is found, speeds are not', factsOf(fresh).video === 'VIDEO M6' && factsOf(decode(format2())).video === '');
@@ -597,16 +597,65 @@ group('limit', async ({ dos }) => {
   ok('format 2 run: the drive lines of code and report', JSON.stringify(notes(code).drive) === JSON.stringify(notes(text).drive), [notes(code).drive, notes(text).drive]);
 
   const window_ = r => { const l = []; screen(r, '', (tag, a, t) => { if (t && a.x >= 318 && /c-cyan/.test(a.class)) l.push(t); return { append() {} }; }); return l.join(''); };
-  const four = 'ATA register access: 104 nsATA command time: 11.9 usATA 16-bit data: 5486 KB/sATA 32-bit data: 6565 KB/s';
+  const four = 'ATA registers:104nsATA commands:11.9usATA 16-bit raw:5486KB/sATA 32-bit raw:6565KB/s';
   for (const [what, r] of Object.entries({ code, text, pic })) ok(`format 2 run, the drive's window: ${what}`, window_(r) === four, window_(r));
-  { const r = decode(codeIn(raw)); r.disk.ata.data32Ns = null; ok('the window: no 32-bit access', /32-bit data: NA$/.test(window_(r)), window_(r)); r.disk.ata = null; ok('the window: no ATA drive', window_(r) === '', window_(r)); }
+  { const r = decode(codeIn(raw)); r.disk.ata.data32Ns = null; ok('the window: no 32-bit access', /32-bit raw:NA$/.test(window_(r)), window_(r)); r.disk.ata = null; ok('the window: no ATA drive', window_(r) === '', window_(r)); }
+  /* The values moved to the columns of the speeds above them, as later builds draw them: numbers end at 507, units start at 510 */
+  { const image = unpack(new Uint8Array(readFileSync(at('pictures/format2.pcx')))), { px, w } = image;
+    const move = (y, from, letters, to) => { for (let j = y; j < y + 8; j++) for (let x = letters * 6 - 1; x >= 0; x--) if (px[j * w + from + x] === 11) { px[j * w + from + x] = 0; px[j * w + to + x] = 11; } };
+    for (const [y, digits, unit] of [[67, 3, 2], [75, 4, 2], [83, 4, 4], [91, 4, 4]]) { move(y, 468 + digits * 6 + 3, unit, 510); move(y, 468, digits, 507 - digits * 6); }
+    const r = parse(clean(fromPicture(image)), emulator); ok('picture: ATA values in columns', window_(r) === four, window_(r)); }
 
   const read = (...l) => ataLines(l).map(x => x.join(' : ')).join(' | ');
   ok('picture: four ATA lines', read('?ATA register access : 104 ns', '?ATA command time : 11.9 us', '?ATA 16-bit data : 17.7 MB/s', '?ATA 32-bit data : NA') === 'ATA registers : 104 ns | ATA 16-bit data : 17.7 MB/s | ATA 32-bit data : not supported | ATA command : 11.9 us');
+  ok('picture: the newer names', read('?ATA registers : 104 ns', '?ATA commands : 11.9 us', '?ATA 16-bit raw : 5486 KB/s', '?ATA 32-bit raw : 6565 KB/s') === read('?ATA register access : 104 ns', '?ATA command time : 11.9 us', '?ATA 16-bit data : 5486 KB/s', '?ATA 32-bit data : 6565 KB/s') && read('ATA registers : 104 ns', 'ATA 16-bit raw : NA') === 'ATA registers : 104 ns | ATA 16-bit data : not readable');
+  /* The report with the newer names gives the same result, and each keeps its own text */
+  { const swap = [['ATA 16-bit data ', 'ATA 16-bit raw  '], ['ATA 32-bit data ', 'ATA 32-bit raw  '], ['ATA command ', 'ATA commands']], newer = swap.reduce((t, [a, b]) => t.replace(a, b), raw), is = r => JSON.stringify(notes(r).drive);
+    ok('newer names: in the report', swap.every(([a, b]) => raw.includes(a) && newer.includes(b) && !newer.includes(a)));
+    ok('newer names: the same result', JSON.stringify(parse(clean(newer), emulator)) === JSON.stringify(text) && is(text) === is(code), [is(text), is(code)]);
+    ok('newer names: shown', notes(text).drive.slice(0, 4).map(l => l[0]).join() === 'ATA registers,ATA 16-bit raw,ATA 32-bit raw,ATA commands', is(text));
+    ok('older names: the kept text stays as it was', /^ATA command : 11\.9 us$/m.test(clean(raw)) && /^ATA commands : 11\.9 us$/m.test(clean(newer)) && clean(clean(raw)) === clean(raw) && clean(clean(newer)) === clean(newer));
+    ok('newer names: the drive\'s window', window_(parse(clean(newer), emulator)) === four); }
   ok('picture: not readable', read('ATA register access : 104 ns', 'ATA 16-bit data : NA') === 'ATA registers : 104 ns | ATA 16-bit data : not readable');
   ok('picture: the older two', read('?ATA register/command : 104 ns / 11.9 us', '?ATA 16-bit/32-bit : 5486 / 6565 KB/s') === 'ATA registers : 104 ns | ATA 16-bit data : 5486 KB/s | ATA 32-bit data : 6565 KB/s | ATA command : 11.9 us');
   ok('picture: the older two, fast', read('ATA register : 104 ns', 'ATA 16-bit/32-bit : 9481 KB/s / 17.7 MB/s') === 'ATA registers : 104 ns | ATA 16-bit data : 9481 KB/s | ATA 32-bit data : 17.7 MB/s' && read('ATA 16-bit/32-bit : 9481 KB/s / NA') === 'ATA 16-bit data : 9481 KB/s | ATA 32-bit data : not supported');
   ok('picture: a covered ATA value is left out', read('ATA register access : 1?4 ns', 'ATA 16-bit data : 54?6 KB/s', 'ATA 32-bit data : 6565 KB/s') === 'ATA 32-bit data : 6565 KB/s');
+}
+/* The boxes on the left, and the names newer versions have on the screen */
+{ const { fromPicture, split, unpack } = await import('../public/pcx.js'), { textOf } = await import('../public/report.js'), { notes } = await import('../public/text.js'), { screen } = await import('../public/screen.js');
+  const { decode, emulator } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  const drawn = r => { const texts = [], frames = []; screen(r, '', (tag, a, t) => { if (t && a.x < 310 && a.y < 290) texts.push({ x: a.x, y: a.y - 7, end: a.x + a.textLength, t, color: a.class }); if (tag === 'rect' && a.class === 'f' && a.x === 8.5 && a.y < 290) frames.push([a.y - .5, a.y - .5 + a.height]); return { append() {} }; }); return { texts, frames }; };
+  const text = r => { const by = new Map(); for (const t of drawn(r).texts) by.set(t.y, (by.get(t.y) || '') + (by.has(t.y) && t.t.startsWith(':') ? ' ' : '') + t.t); return [...by.values()]; };
+  const whole = (what, r) => { const { texts, frames } = drawn(r);
+    ok(`boxes: ${what}`, frames.length > 1 && frames[0][0] === 10 && frames.at(-1)[1] <= 286 && frames.every(([a, b], i) => b > a + 8 && (!i || a >= frames[i - 1][1])) && texts.every(t => t.end <= 303 && t.t !== '' && frames.some(([a, b]) => t.y === a + 6 + Math.round((t.y - a - 6) / 8) * 8 && t.y > a && t.y + 8 <= b)) && texts.every(t => texts.every(o => o === t || o.y !== t.y || o.end <= t.x || t.end <= o.x)) && !texts.some(t => /undefined|null|NaN/.test(t.t)), JSON.stringify([frames, texts])); };
+  for (const f of Object.keys(codes)) { let r; try { r = decode(codes[f]); } catch { continue; } whole(f, r); }
+  whole('a report', parse(clean(report()), emulator));
+
+  const r = decode(format2()), rom = (segment, ns, video = false) => ({ segment, kb: 16, ns, video });
+  Object.assign(r, { board: 'A board with a name that is much longer than its box', bios: 'Award Software International, Inc.', biosDate: '04/28/99', v86: true, optionRoms: [rom('C000', 1175, true), rom('C800', 190), rom('D000', null)], systemBios: { segment: 'F000', kb: 64, ns: 150 } });
+  whole('long names', r); const l = text(r), orange = drawn(r).texts.filter(t => /c-brown/.test(t.color)).map(t => t.t).join();
+  ok('boxes: the ROMs', l.join('|').includes('VGA BIOS : C000,16KB,1175ns|Opt ROM1 : C800,16KB,190ns|Opt ROM2 : D000,16KB|SYS BIOS : F000,64KB,150ns') && orange === '1175ns', l.join('|') + orange);
+  ok('boxes: the BIOS and its date', l.some(t => /^BIOS : Award.*… \(04\/28\/99\)$/.test(t)) && drawn(r).texts.some(t => t.t === ' (04/28/99)' && /c-green/.test(t.color)), l.join('|'));
+  ok('boxes: V86 mode', l.includes('Memory manage : V86 mode, may slow the tests'), l.join('|'));
+  { const apart = b => b.every(([a], i) => !i || a - b[i - 1][1] === 8), joined = b => b.every(([a], i) => !i || a === b[i - 1][1]); ok('boxes: 8 lines apart if they fit', apart(drawn(decode(format2())).frames));
+    Object.assign(r, { cacheKB: [16, 256, null], cpu: { ...r.cpu, cpuid: '0494' }, chipset: 'A chipset', videoCard: 'A card', emulator: { name: '86Box', certain: true }, mbCache: { kb: 256, mode: 'write-back', ns: 20, ramNs: 60 } }); r.cpu.bugs = ['F00F']; r.cpu.multiplier = 2;
+    r.optionRoms = Array.from({ length: 11 }, (_, i) => rom(`D${i.toString(16).toUpperCase()}00`, 100)); whole('many ROMs', r); ok('boxes: joined if not', joined(drawn(r).frames), JSON.stringify(drawn(r).frames)); }
+
+  const pic = (k, v) => split(k, v).map(l => l.join(' : ')).join(' | ');
+  ok('picture: a video mode', pic('VGA mode 13h', '24.9 MB/s') === 'VGA mode 13h : 24.9 MB/s, 32 bits' && pic('VGA mode X', '117 MB/s') === 'VGA mode X : 117 MB/s, 32 bits');
+  ok('picture: the first controller', pic('Storage Ctl1', 'VLB IDE') === 'Storage Ctrl : VLB IDE' && pic('Storage Ctl1', 'Unknown') === '');
+  ok('picture: ROMs', pic('VGA BIOS', 'C000,32KB, 1175ns') === 'VGA BIOS : C000,32KB,1175ns' && pic('Opt ROM2', 'D000,16KB, 2046ns Adaptec BIOS:AHA1540') === 'Option ROM : D000,16KB,2046ns, Adaptec BIOS:AHA1540' && pic('SYS BIOS', 'F000,64KB') === 'SYS BIOS : F000,64KB' && pic('Opt ROM1', 'C800,8KB BusLogic Inc.') === 'Option ROM : C800,8KB, BusLogic Inc.');
+  { const t = parse(clean(report().replace('End of report', () => 'Additional Tests\n\nUserROM           : C800,16KB,190ns, BusLogic Inc.\nOptionROM         : D000,16KB,39ns\n\nEnd of report')));
+    ok('a report: option ROMs', notes(t).system.filter(l => l[0] === 'Option ROM').map(l => l[1]).join('|') === 'C800,16KB,190ns, BusLogic Inc.|D000,16KB,39ns' && text(t).join('|').includes('Opt ROM1 : C800,16KB,') && text(t).some(l => l.endsWith(' BusLogic Inc.')), text(t).join('|')); }
+
+  /* Real runs of a version that is not out yet, only on the PC they were made on */
+  for (const n of ['next17', 'next24']) if (existsSync(at(`pictures/${n}.pcx`))) {
+    const raw = textOf(readFileSync(at(`pictures/${n}.txt`))), code = decode(codeIn(raw)), said = parse(clean(raw), emulator), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at(`pictures/${n}.pcx`)))))), emulator);
+    whole(`${n}, code`, code); whole(`${n}, report`, said); whole(`${n}, picture`, seen);
+    const same = t => t.filter(l => !/^(Video|Opt ROM)/.test(l)).join('|').replace('(tm)', '').toUpperCase();   /* a code has no (tm) */
+    ok(`${n}: code, report and picture look the same`, same(text(code)) === same(text(said)) && same(text(code)) === same(text(seen)), [text(code), text(said), text(seen)].map(t => t.join('|')).join('\n'));
+    const roms = r => text(r).filter(l => /^Opt ROM/.test(l)).join('|'); ok(`${n}: names of ROMs`, roms(said) === roms(seen) && /BusLogic Inc\.\|.* Adaptec BIOS:AHA1540$/.test(roms(seen)), roms(said) + roms(seen));
+  }
 }
 /* The simple memory graph of a text report: a step for each cache level */
 { const { steps } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');

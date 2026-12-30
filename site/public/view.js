@@ -1,7 +1,9 @@
 /* What a result page says, for both kinds of page: result.js builds it in the
  * browser, ../src/plain.js as simple HTML for old browsers. The kit makes the
  * parts: el(tag, props, ...kids), list(rows), card(title, order, ...kids),
- * lineChart(...) and bar(name, value, end). It must treat every text as text. */
+ * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
+import { DRIVES, PROCESSORS, scale } from './marks.js';
+import { VENDORS, controller, module } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const NOTICE = 'Only you can see these results. Submit them to make them public and get a short link. Your IP address and browser are saved too, but not shown to others.';
@@ -20,7 +22,7 @@ export function views(kit) {
   const flag = text => el('span', { className: 'flag' }, text);
   const unit = (v, u, digits = 0) => v === null || v === undefined ? null : `${fmt(v, digits)} ${u}`;
   const list = rows => kit.list(rows.filter(r => r && r[1] !== null && r[1] !== undefined && r[1] !== ''));
-  const size = kb => kb >= 1024 && kb % 1024 === 0 ? `${kb / 1024} MB` : `${fmt(kb)} KB`;
+  const size = kb => kb >= 1024 ? `${fmt(kb / 1024, 2)} MB` : `${fmt(kb, kb < 16 ? 2 : kb < 100 ? 1 : 0)} KB`;
   const mb = v => v >= 10000 ? `${fmt(v / 1000, 1)} GB` : `${fmt(v)} MB`;
   const range = s => s.average === null ? null : `${fmt(s.average)} KB/s` + (s.min !== null && s.max !== null ? ` (${fmt(s.min)}-${fmt(s.max)})` : '');
 
@@ -57,7 +59,7 @@ export function views(kit) {
       c && ['Memory access', unit(c.ramNs, 'ns', 1)],
       ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
-      ['Storage controller', r.storage], ['Video', r.video],
+      ['Storage controller', controller(r)], ['Video', r.video],
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));
   }
@@ -72,7 +74,7 @@ export function views(kit) {
     return card(m.blockKB ? 'Memory speed by block size' : 'Memory speed', 5,
       m.blockKB && el('div', { className: 'stack' }, sets.map(([k, title]) => el('div', {},
         sets.length > 1 && el('h3', {}, title),
-        lineChart({ x, ticks: x.map((t, i) => [i, t]).filter(([i]) => i % 2 === 0), unit: 'MB/s', max, label: 'Memory speed by block size', series: kinds.map(([n, name, key]) => ({ name, key, points: m[n + k].points })) })))),
+        lineChart({ x, places: m.blockKB.map(kb => Math.log2(kb / m.blockKB[0]) / Math.log2(m.blockKB.at(-1) / m.blockKB[0])), ticks: x.map((t, i) => [i, t]).filter(([i]) => Math.log2(m.blockKB[i]) % 2 === 0), unit: 'MB/s', max, label: 'Memory speed by block size', series: kinds.map(([n, name, key]) => ({ name, key, points: m[n + k].points })) })))),
       el('div', { className: 'scroll' }, el('table', {},
         el('thead', {}, el('tr', {}, el('th', {}, 'MB/s'), m.levels ? m.levels.map(n => el('th', {}, `Cache level ${n}`)) : m.cacheBlocksKB.map(kb => el('th', {}, `Cached, ${size(kb)}`)), el('th', {}, 'Memory'))),
         el('tbody', {}, sets.flatMap(([k]) => kinds.map(([n, name]) => el('tr', {}, el('td', {}, k ? `MMX ${name}` : name),
@@ -113,14 +115,10 @@ export function views(kit) {
     ]), diskGraph(d));
   }
 
-  /* The bars at the bottom of SPEEDSYS's screen. Their scale grows with the value. */
+  /* The bars at the bottom of SPEEDSYS's screen, with the machines it compares with */
   function bars(r) {
-    const all = [['Processor benchmark', r.cpu.benchmark], ['Hard drive speed', r.disk && r.disk.index]].filter(([, v]) => v);
-    return all.length ? card('Index', 4, el('div', { className: 'stack' }, all.map(([name, v]) => {
-      let end = 350;
-      while (v > end) end *= 2;
-      return kit.bar(name, v, end);
-    }))) : null;
+    const all = [['Processor benchmark', r.cpu.benchmark, PROCESSORS], ['Hard drive speed', r.disk && r.disk.index, DRIVES]].filter(([, v]) => v);
+    return all.length ? card('Index', 4, el('div', { className: 'stack' }, all.map(([name, v, marks]) => kit.bar(name, v, scale(marks, v))))) : null;
   }
 
   function ata(d) {
@@ -146,9 +144,6 @@ export function views(kit) {
     ]));
   }
 
-  const VENDORS = { '8086': 'Intel', '1106': 'VIA', '1039': 'SiS', '10B9': 'ALi', '1045': 'OPTi', '1022': 'AMD', '1002': 'ATI', '5333': 'S3', '102B': 'Matrox',
-    '10DE': 'NVIDIA', '121A': '3dfx', '9004': 'Adaptec', '1013': 'Cirrus Logic', '10EC': 'Realtek', '10B7': '3Com', '1060': 'UMC', '105A': 'Promise',
-    '1095': 'CMD / Silicon Image', '1103': 'HighPoint', '1102': 'Creative', '100B': 'National Semiconductor', '1078': 'Cyrix' };
   function pci(r) {
     return r.pci.length ? card('PCI devices', 7, el('div', { className: 'scroll left' }, el('table', {},
       el('thead', {}, el('tr', {}, ['Vendor', 'Vendor ID', 'Device', 'Revision', 'Subsystem'].map(t => el('th', {}, t)))),
@@ -156,15 +151,11 @@ export function views(kit) {
   }
 
   function modules(r) {
-    const TYPE = { 1: 'FPM', 2: 'EDO', 4: 'SDRAM', 7: 'DDR SDRAM', 8: 'DDR2 SDRAM' };
     return r.modules.length ? card('Memory modules', 6, el('div', { className: 'scroll left' }, el('table', {},
-      el('thead', {}, el('tr', {}, ['Type', 'Size', 'Shortest cycle', 'Part number', 'Maker (JEDEC)'].map(t => el('th', {}, t)))),
+      el('thead', {}, el('tr', {}, ['Type', 'Size', 'Shortest cycle', 'Part number', 'Maker'].map(t => el('th', {}, t)))),
       el('tbody', {}, r.modules.map(m => {
-        if (!m.spd) return el('tr', {}, [m.type || '-', m.sizeMB ? mb(m.sizeMB) : '-', m.cycleNs ? `${fmt(m.cycleNs, 1)} ns` : '-', m.part || '-', m.by || '-'].map(t => el('td', {}, t)));
-        const s = m.spd, bank = s[31], one = bank && !(bank & bank - 1);   /* two bits: banks of different size */
-        const mbs = one && (s[2] === 4 || s[2] === 7 && bank >= 8) ? bank * 4 * s[5] : null;
-        const sync = s[2] === 4 || s[2] === 7, ns = (s[9] >> 4) + (s[9] & 15) / 10;
-        return el('tr', {}, [TYPE[s[2]] || `type ${s[2]}`, mbs ? mb(mbs) : '-', sync && (s[9] & 15) < 10 && ns ? `${fmt(ns, 1)} ns` : '-', m.part || '-', `bank ${m.makerBank}, ${m.maker}h`].map(t => el('td', {}, t)));
+        const s = module(m);
+        return el('tr', {}, [s.type || '-', s.mb ? mb(s.mb) : '-', s.ns ? `${fmt(s.ns, 1)} ns` : '-', s.part || '-', s.by || '-'].map(t => el('td', {}, t)));
       }))))) : null;
   }
 
@@ -187,3 +178,6 @@ export function views(kit) {
     rows: a => a.map(r => el('tr', {}, el('td', {}, el('a', { href: `/r/${r.id}` }, r.cpu || 'Unknown processor')), el('td', {}, r.drive || '-'), el('td', {}, day(r.created)), el('td', {}, sentWith(r)))),
   };
 }
+
+/* What message boards understand: a picture that is a link to the result */
+export const boardCode = (address, kind) => `[url=${address}][img]${address}${kind}[/img][/url]`;

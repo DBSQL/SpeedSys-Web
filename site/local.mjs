@@ -14,16 +14,17 @@ const at = p => fileURLToPath(new URL(p, import.meta.url));
 
 /* What the Worker uses of Cloudflare's D1, rate limits and static files */
 const database = db => ({
-  prepare: sql => ({
-    bind(...a) {
+  prepare(sql) {
+    const bind = (...a) => {
       const s = db.prepare(sql);
       return {
         first: async () => s.get(...a) ?? null,
         all: async () => ({ results: s.all(...a) }),
         run: async () => { s.run(...a); },
       };
-    },
-  }),
+    };
+    return { bind, ...bind() };
+  },
 });
 function limiter(limit) {
   let minute = 0, n = new Map();

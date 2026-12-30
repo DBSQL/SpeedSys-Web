@@ -13,7 +13,7 @@ body { margin: 0; background: var(--black); color: var(--white); font: 15px/1.45
 a { color: var(--cyan); }
 .top, main { max-width: 1160px; margin: 0 auto; padding: 0 12px; }
 .top { display: flex; gap: 20px; padding-top: 10px; }
-.top a + a { margin-left: auto; }
+.top { flex-wrap: wrap; } .top a:nth-child(2) { margin-left: auto; }
 .top a { color: var(--white); text-decoration: none; }
 main { padding-top: 14px; padding-bottom: 24px; overflow-wrap: anywhere; }
 h1 { font-size: 1.35rem; line-height: 1.25; font-weight: 400; margin: 4px 0; }
@@ -55,11 +55,16 @@ dd::before { content: ": "; }
 .t-red { color: var(--red); } .t-magenta { color: var(--magenta); } .t-green { color: var(--green); } .t-dgreen { color: var(--dgreen); }
 .t-blue { color: var(--blue); } .t-brown { color: var(--brown); } .t-yellow { color: var(--yellow); } .t-gray { color: var(--gray); }
 /* the index bars */
-.bar { position: relative; border: 1px solid var(--white); height: 28px; }
-.bar i { position: absolute; inset: 2px auto 2px 2px; background: var(--bar); }
-.bar b, .bar span { position: absolute; top: 2px; font-weight: 400; }
-.bar b { left: 8px; } .bar span { right: 8px; }
-.ends { display: flex; justify-content: space-between; color: var(--gray); font-size: .85rem; }
+.marks { container-type: inline-size; }
+.wide, .narrow { position: relative; line-height: 1.25; white-space: nowrap; }
+.wide { font-size: min(15px, 2.75cqw); display: none; } .narrow { font-size: min(15px, 3.55cqw); }
+@container (min-width: 440px) { .wide { display: block; } .narrow { display: none; } }
+.marks span, .marks b, .marks u { position: absolute; font-weight: 400; }
+.marks u { border-left: 1px solid var(--cyan); }
+.marks .up.beside { border-top: 1px solid var(--cyan); } .marks .down.beside { border-bottom: 1px solid var(--cyan); }
+.bar { position: absolute; outline: 1px solid var(--cyan); }
+.bar i { position: absolute; left: 0; top: 2px; bottom: 2px; background: var(--bar); }
+.bar b, .bar span { top: .22em; text-shadow: 0 0 2px var(--black), 0 0 2px var(--black); } .bar b { left: .5em; } .bar span { right: .5em; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; overflow-wrap: normal; }
 th, td { text-align: right; padding: 2px 8px; white-space: nowrap; font-weight: 400; }
@@ -108,3 +113,38 @@ button.quiet { border-color: var(--teal); color: var(--cyan); }
 .code { font-size: 1.15rem; color: var(--yellow); user-select: all; }
 input[type=file] { display: block; width: 100%; max-width: none; padding: 5px; }
 input[type=file]::file-selector-button { font: inherit; padding: 4px 12px; margin-right: 12px; border: 1px solid var(--cyan); background: var(--black); color: var(--green); }
+/* the displays */
+.tabs { display: flex; margin-bottom: 18px; }
+.tabs button { min-width: 7em; } .tabs button + button { margin-left: -1px; }
+.tabs [aria-pressed=true] { background: var(--teal); color: var(--black); }
+@media (min-width: 760px) { .tabs .small { display: none; } }
+.dos { margin: 0 auto; width: max-content; color: var(--gray); font-size: 15px; line-height: 1.2; }
+.dosscreen { display: block; width: 100%; min-width: 640px; background: var(--black); }
+.dosscreen text { font-size: 9px; white-space: pre; }
+.dosscreen .over { paint-order: stroke; stroke: var(--black); stroke-width: 2px; }
+.dosscreen .f { fill: none; stroke: var(--cyan); } .dosscreen .black { fill: var(--black); } .dosscreen .fill { fill: var(--bar); }
+.dosscreen .dots { fill: none; stroke: var(--teal); stroke-dasharray: 1 3; }
+.dosscreen .curve { fill: none; }
+.dosscreen text.c-white { fill: var(--white); } .dosscreen .curve.c-white { stroke: var(--white); }
+.dosscreen text.c-lgray { fill: var(--gray); } .dosscreen .curve.c-lgray { stroke: var(--gray); }
+.dosscreen text.c-red { fill: var(--red); } .dosscreen .curve.c-red { stroke: var(--red); }
+.dosscreen text.c-magenta { fill: var(--magenta); } .dosscreen .curve.c-magenta { stroke: var(--magenta); }
+.dosscreen text.c-dgreen { fill: var(--dgreen); } .dosscreen .curve.c-dgreen { stroke: var(--dgreen); }
+.dosscreen text.c-blue { fill: var(--blue); } .dosscreen .curve.c-blue { stroke: var(--blue); }
+.dosscreen text.c-brown { fill: var(--brown); } .dosscreen .curve.c-brown { stroke: var(--brown); }
+.dosscreen text.c-yellow { fill: var(--yellow); } .dosscreen .curve.c-yellow { stroke: var(--yellow); }
+.dosscreen text.c-green { fill: var(--green); } .dosscreen .curve.c-green { stroke: var(--green); }
+/* search, charts, and one result among the others */
+.finder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)); gap: 0 18px; align-items: end; }
+select { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; width: 100%; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); }
+input[type=checkbox] { width: 20px; min-height: 20px; vertical-align: middle; }
+.found th { white-space: normal; vertical-align: bottom; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td:nth-child(3), .found td:nth-child(4) { min-width: 11em; }
+.ranks td:nth-child(3) { width: 45%; min-width: 9em; } .ranks td:first-child { white-space: normal; min-width: 9em; } .ranks svg { display: block; }
+@media (min-width: 900px) { .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two > .across { grid-column: 1 / -1; } .two > section { align-self: start; } }
+.card > svg { display: block; width: 100%; } .card > svg text { font-size: 12px; fill: var(--white); } .card > svg .mine { fill: var(--yellow); }
+.others { fill: var(--bar); } .edge { stroke: var(--teal); } .me { stroke: var(--yellow); stroke-width: 2; }
+.means { display: grid; gap: 8px; margin-top: 10px; } .means > div > div { position: relative; height: 22px; border: 1px solid var(--teal); }
+.means i { position: absolute; left: 0; top: 2px; bottom: 2px; background: var(--bar); } .means i.me { background: #8a8a00; } .means b { position: absolute; left: 6px; font-weight: 400; text-shadow: 0 0 2px var(--black), 0 0 2px var(--black); }
+@media (max-width: 480px) { .tabs button { min-width: 0; flex: 1 1 auto; padding: 6px 4px; } .top { gap: 0 14px; } }
+/* the pictures for message boards */
+.pictures { flex: 1 1 100%; } .pictures summary { cursor: pointer; color: var(--green); padding: 8px 0; } .pictures img { display: block; max-width: 100%; height: auto; margin: 6px 0; } .pictures section { margin: 8px 0 20px; } .pictures .ask input { flex: 1 1 12em; min-width: 0; }

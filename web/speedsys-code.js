@@ -133,12 +133,16 @@
     opt(d = 1) { const v = this.num(); return v ? v / d : null; }
     text() { let s = '', c; while ((c = this.get(6))) s += c < 63 ? TEXT[c - 1] : token(this.get(10)); return s; }
     curve(n, d = 1) {
-      const lo = this.num(), hi = this.num(), a = lg(lo), r = lg(hi) - a, v = [];
+      const lo = this.num(), hi = this.num();
+      return { min: lo / d, max: hi / d, points: this.points(n, lo, hi, d) };
+    }
+    points(n, lo, hi, d) {
+      const a = lg(lo), r = lg(hi) - a, v = [];
       for (let i = 0; i < n; i++) {
         const q = r ? b8(this) : 0;
         v.push((q === 0 ? lo : q === 255 ? hi : unlg(a + q * r / 255)) / d);
       }
-      return { min: lo / d, max: hi / d, points: v };
+      return v;
     }
   }
   const b8 = b => b.get(8);
@@ -207,6 +211,17 @@
     if (body.length * 8 - b.p >= 5) { const n = b.get(5); if (n) r.vlbIde = VLB[n - 1] || 'unknown (' + n + ')'; }
     /* The system BIOS, 64 KB at F000h. ns null: not measured, or an older code */
     r.systemBios = { segment: 'F000', kb: 64, ns: body.length * 8 - b.p >= 5 ? b.opt() : null };
+    /* Newer codes: the memory curves' points between those above. In older ones only zeros can be left */
+    if (body.length * 8 - b.p >= 1 && b.get(1)) {
+      fine(b, r.memory, [5, 10, 17]);
+      if (body.length * 8 - b.p >= 1 && b.get(1)) fine(b, r.memory, [2, 7, 14, 21]);
+    }
+    /* The controller the boot drive is on. storagePci: its place in r.pci, storage then null. Both null: none, not known, or an older code */
+    r.storage = r.storagePci = null;
+    const kind = body.length * 8 - b.p >= 2 ? b.get(2) : 0;
+    if (kind === 1) { r.storagePci = b.num(); if (r.storagePci >= r.pci.length) throw new Error('The code is damaged: its drive controller is not in the PCI list'); }
+    if (kind === 2) r.storage = r.vlbIde;
+    if (kind === 3) r.storage = b.get(1) ? 'VLB IDE' : 'Legacy IDE';
     if (body.length * 8 - b.p > 7) throw new Error('The code is longer than its contents');
     return r;
   }
@@ -220,6 +235,16 @@
       r[name] = { cache: exact.slice(0, -1), memory: exact[exact.length - 1], ...b.curve(11, 100) };
     }
     return r;
+  }
+  /* More points in between, on the scale the curve has already: first 41 instead of 11, then
+   * 81. SPEEDSYS's graph has 25 steps a doubling; steps are those of the new points */
+  function fine(b, m, steps) {
+    if (!m) throw new Error('The code is damaged: it has points of a memory graph, but no graph');
+    const old = m.blockKB, more = Array.from({ length: 10 }, (_, i) => steps.map(s => ((1024 + 41 * s << i) & ~31) / 256)).flat();
+    const all = [...old, ...more], order = all.map((_, i) => i).sort((x, y) => all[x] - all[y]), mix = a => order.map(i => a[i]);
+    m.blockKB = mix(all);
+    for (const k of ['move', 'read', 'write', 'moveMMX', 'readMMX', 'writeMMX']) if (m[k])
+      m[k].points = mix([...m[k].points, ...b.points(more.length, Math.round(m[k].min * 100), Math.round(m[k].max * 100), 100)]);
   }
   function disk(b) {
     const mode = b.get(2);

@@ -97,7 +97,7 @@ export function parse(text) {
     storage: more('Storage Ctrl') || more('VLB IDE'), video: top('AGP Video') || top('PCI Video'),
     isa: { mhz: num(more('ISA bus clock')), ns: null, readNs: num(more('ISA 8-bit read')) },
     mbCache: cache ? { kb: size(cache) || 0, mode: way(cache), l1Ns: num(access, /L1 ([\d.]+) ns/), ns: num(access, /MB Cache ([\d.]+) ns/), ramNs: num(access, /RAM ([\d.]+) ns/) } : null,
-    memory: null, disk: disk(), modules: [],
+    memory: null, disk: disk(), modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [l[1], l[2]]),
     pci: out.filter(l => l[0] === 'pci' && l[2].startsWith('VEN_')).map(([, , l]) => {
       const [, vendor, device, revision, sub] = /VEN_(.{4}), DEV_(.{4}), REV_(.{2})(?:, SUBSYS_(.{8}))?/.exec(l), has = sub && sub !== '00000000';
       return { vendor, device, revision, subVendor: has ? sub.slice(4) : null, subDevice: has ? sub.slice(0, 4) : null };

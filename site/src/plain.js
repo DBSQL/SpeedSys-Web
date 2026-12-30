@@ -1,7 +1,9 @@
 /* The simple pages, for browsers from about 1995 on: tables, forms and colours as
  * HTML 3.2 has them, no script, no style sheet needed, nothing beyond ASCII. They
  * work over plain HTTP. Newer browsers run result.js, which replaces <main>. */
-import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, day, fmt, savedOn, sentWith, views } from '../public/view.js';
+import { FOUND, NUMBERS, TEXTS } from './search.js';
+import { WIDE, labels } from '../public/marks.js';
+import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
 /* Finished HTML; everything else is text and gets escaped */
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -28,22 +30,31 @@ function lineChart({ x, unit, max, series }) {
   return new Html(`<br>${el('table', {}, el('tr', {}, el('th', {}, unit), series.map(s => el('th', {}, s.name))),
     at.map(i => el('tr', {}, el('td', {}, x[i]), series.map(s => el('td', {}, fmt(s.points[i], max < 100 ? 2 : 0))))))}<br>\n`);
 }
-const bar = (name, v, end) => {
-  const w = Math.max(1, Math.round(v / end * 300));
-  return new Html(`${esc(name)}: ${fmt(v, 2)}<br>\n<table border="1" cellpadding="0" cellspacing="0"><tr><td width="${w}" bgcolor="#5555ff">&nbsp;</td><td width="${Math.max(1, 300 - w)}">&nbsp;</td></tr></table>\n0 to ${fmt(end)}<br>\n`);
-};
+/* A bar with its graduations, drawn with letters */
+function bar(name, v, scale) {
+  const n = WIDE.columns, all = labels(scale, WIDE).map(m => ({ ...m, at: Math.min(Math.floor(m.at), n - 1), x: Math.floor(m.x) }));
+  const rows = [0, 1, 2, 3].map(r => {
+    const line = Array(n + 2).fill(' ');
+    for (const m of all) if (r < 2 ? m.row < r : m.row > r && m.row > 1) line[m.at] = '|';
+    for (const m of all) if (m.row === r) { if (m.x > m.at) line[m.at] = '+'; [...m.name].forEach((c, i) => { line[m.x + i] = c; }); }
+    return line.join('').trimEnd();
+  });
+  const lines = up => { const line = Array(n).fill(' '); for (const m of all) if (m.row < 2 === up) line[m.at] = '|'; return line.join('').trimEnd(); };
+  const fill = Math.max(1, Math.min(n - 2, Math.round(v / scale.end * (n - 2))));
+  return new Html(`${esc(name)}: ${fmt(v, 2)}\n<pre>${[rows[0], rows[1], lines(true), `[${'#'.repeat(fill)}${'.'.repeat(n - 2 - fill)}]`, lines(false), rows[2], rows[3]].map(esc).join('\n')}</pre>\n`);
+}
 const view = views({ el, card, list, lineChart, bar });
 
 /* script: false for pages that are the same in every browser, or the name of theirs */
-function page(title, body, status = 200, script = true) {
+function page(title, body, status = 200, script = true, head = '') {
   return new Response(`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000000">
-<title>${esc(title)}</title><link rel="icon" href="data:,">
+<title>${esc(title)}</title>${head}<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css" media="only screen and (min-width: 1px)">
 ${script ? `<script type="module" src="/${script === true ? 'result' : script}.js"></script>` : ''}</head>
 <body bgcolor="#000000" text="#ffffff" link="#55ffff" vlink="#55ffff" alink="#ffff55">
-<header class="top"><a href="/">SPEEDSYS results</a> <a href="/me">My results</a> <span id="version"></span></header>
+<header class="top"><a href="/">SPEEDSYS results</a> <a href="/search">Search</a> <a href="/charts">Charts</a> <a href="/me">My results</a> <span id="version"></span></header>
 <main id="main"${script === true ? ' class="plain"' : ''}>
 ${body}
 </main></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -52,9 +63,9 @@ const TITLE = 'SPEEDSYS results';
 
 export const message = (title, text, status) => page(TITLE, `<h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/">Start page</a></p>`, status);
 
-function result(r, before) {
+function result(r, before, head = '') {
   const v = view.result(r);
-  return page(`${v.name} - ${TITLE}`, `${before}<h1>${esc(v.name)}</h1>\n<p>${esc(v.line)}</p>\n${v.warning ? `<p><font color="#ffff55">${esc(v.warning)}</font></p>\n` : ''}${put([v.left[0], v.left[1], v.right, v.left.slice(2)])}`);
+  return page(`${v.name} - ${TITLE}`, `${before}<h1>${esc(v.name)}</h1>\n<p>${esc(v.line)}</p>\n${v.warning ? `<p><font color="#ffff55">${esc(v.warning)}</font></p>\n` : ''}${put([v.left[0], v.left[1], v.right, v.left.slice(2)])}`, 200, true, head);
 }
 export const unsaved = (code, r) => result(r, `<form method="post" action="/save"><p>${esc(NOTICE)}</p>
 <input type="hidden" name="code" value="${esc(code)}"><input type="submit" value="Submit"></form>\n`);
@@ -72,7 +83,12 @@ function sender(a, isSecure, me) {
   if (me && me.name) return claim('Is it yours?', '', `Put it under ${me.name}`);
   return `<form method="post" action="/name"><p>${esc(isSecure ? ASK_NAME : ASK_PRIVATE)}</p>${field('id', a.id)}\n${input} ${button('Save the name')}</form>\n${login}`;
 }
-export const saved = (a, r, isSecure, me) => result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}`);
+/* With the picture that chats and message boards show for a link */
+export function saved(a, r, isSecure, me, host) {
+  const address = `https://${host}/r/${a.id}`, meta = (k, v) => `<meta property="og:${k}" content="${esc(v)}">`, v = view.result(r);
+  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>`,
+    [meta('title', `${v.name} - ${TITLE}`), meta('description', v.line), meta('url', address), meta('image', `${address}.png`), meta('image:width', 640), meta('image:height', 480), '<meta name="twitter:card" content="summary_large_image">'].join(''));
+}
 
 /* The pages about a login, the same in every browser. They only exist over HTTPS. */
 const passwords = (to, name = '') => `<div id="password" data-to="${esc(to)}" data-name="${esc(name)}"><p>This needs JavaScript and a newer browser.</p></div>`;
@@ -107,6 +123,35 @@ export function person(a, n) {
 <p>${n ? `<a href="${to(n - 1)}">Newer</a> ` : ''}${a.more ? `<a href="${to(n + 1)}">Older</a>` : ''}</p>`);
 }
 
+/* The same in every browser, like the pages about a login */
+const query = o => esc(new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString());
+const number = (k, v) => v === null ? '-' : esc(fmt(v, NUMBERS[k].digits));
+const option = (value, name, now) => `<option value="${esc(value)}"${value === now ? ' selected' : ''}>${esc(name)}</option>`;
+export function search(a) {
+  const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="100"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
+    (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
+  const at = { ...a.asked, sort: a.by, checked: a.checked ? '1' : '' }, shown = ['cpu_index', 'memory', 'disk_read', 'disk_index'];
+  if (a.by && !shown.includes(a.by)) shown.push(a.by);
+  const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a></td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${r.source === 'report' ? ', not verified' : ''}</td></tr>`).join('\n');
+  return page(`Search - ${TITLE}`, `<div class="stack"><h1>Search the results</h1>
+${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words')}${Object.entries(TEXTS).map(([k, v]) => words(k, v)).join('\n')}
+<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).map(([k, v]) => option(k, `${v.name}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
+<p class="field"><label><input type="checkbox" name="checked" value="1"${a.checked ? ' checked' : ''}> Only verified ones</label></p>
+<p class="field"><button class="main">Search</button></p></form>`)}
+${box(a.count === 1 ? '1 result' : `${fmt(a.count)} results`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th>Chipset</th><th>Drive controller</th><th>Drive</th>${shown.map(k => `<th>${esc(NUMBERS[k].name)}${NUMBERS[k].unit ? `, ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Saved</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p>${a.page ? `<a href="/search?${query({ ...at, page: a.page - 1 })}">Back</a> ` : ''}${a.more ? `<a href="/search?${query({ ...at, page: a.page + 1 })}">Next ${FOUND}</a>` : ''}</p>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+}
+
+export function charts(a) {
+  const m = NUMBERS[a.by], top = Math.max(1e-9, ...a.rows.map(r => r.high)), part = v => (v / top * 100).toFixed(1);
+  const pick = (all, key, now) => Object.entries(all).map(([k, v]) => { const name = v.name || v; return k === now ? `<b class="t-yellow">${esc(name)}</b>` : `<a href="/charts?${query({ what: a.what, by: a.by, [key]: k })}">${esc(name)}</a>`; }).join(' | ');
+  return page(`Charts - ${TITLE}`, `<div class="stack"><div><h1>${esc(m.name)} by ${esc(TEXTS[a.what].toLowerCase())}</h1>
+<p>Compare: ${pick(TEXTS, 'what', a.what)}<br>By: ${pick(NUMBERS, 'by', a.by)}</p></div>
+${box(`Average${m.unit ? ` in ${m.unit}` : ''}${m.lower ? ', less is better' : ''}`, a.rows.length ? `<div class="scroll left"><table class="ranks"><thead><tr><th>${esc(TEXTS[a.what])}</th><th>Average</th><th></th><th>Results</th></tr></thead><tbody>${a.rows.map(r =>
+    `<tr><td><a href="/search?${query({ [a.what]: r.name, sort: a.by })}">${esc(r.name)}</a></td><td align="right">${number(a.by, r.mean)}</td><td><svg width="100%" height="16"><title>${number(a.by, r.low)} to ${number(a.by, r.high)}</title><rect y="2" height="12" width="${part(r.mean)}%" fill="#5555ff"/>${r.n > 1 ? `<line x1="${part(r.low)}%" x2="${part(r.high)}%" y1="8" y2="8" stroke="#ffffff"/>` : ''}</svg></td><td align="right">${fmt(r.n)}</td></tr>`).join('\n')}</tbody></table></div>
+<p class="soft">The white line goes from the slowest to the fastest result. Tests under Windows or in V86 mode are left out.</p>` : '<p>There are no results for this yet.</p>')}</div>`, 200, false);
+}
+
 export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <p>SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.</p>
 <ul><li>With a phone: press Q in SPEEDSYS and scan the QR code. The phone needs JavaScript.
@@ -116,5 +161,7 @@ export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <form method="post" action="/show" enctype="multipart/form-data"><p>With a text report of SPEEDSYS 4.78 or newer, for example SSTREP00.TXT:<br>
 <input type="file" name="report"> <input type="submit" value="Show the report"><br>
 Serial numbers, names and comments in it are not saved.</p></form>
+<form method="get" action="/search"><p>All results with a processor, chipset, drive or controller:<br>
+<input type="text" name="q" size="30" maxlength="100"> <input type="submit" value="Search"></p></form>
 <form method="get" action="/find"><p>All results sent under a name:<br>
 <input type="text" name="name" size="30" maxlength="30"> <input type="submit" value="Find"></p></form>`);

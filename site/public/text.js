@@ -1,0 +1,145 @@
+/* A result as lines of text: like SPEEDSYS's report file in DOS, and the short
+ * notes that its screen also has. Only what a code or a cleaned report has is there. */
+import { CONTROLLERS } from './controllers.js';
+const has = v => v !== null && v !== undefined && v !== '';
+const n = (v, d = 0) => v.toFixed(d);
+export const kbs = v => v >= 10000 ? `${n(v / 1024, 1)} MB/s` : `${Math.round(v)} KB/s`;
+export const mb = v => v >= 1024 ? `${n(v / 1024, 2)} GB` : `${v} MB`;
+export const average = (m, x) => { const a = ['read', 'write', 'move'].map(k => x(m[k])); return a.every(has) ? (a[0] + a[1] + a[2]) / 3 : null; };
+const way = m => m === 'write-through' ? ' WT' : m === 'write-back' ? ' WB' : m ? ` ${m}` : '';
+
+/* The level of each cached block in the memory test. 1 or 2 KB of L1 don't show in blocks from 4 KB */
+export function levels(r) {
+  const m = r.memory, first = r.cacheKB[0] !== null && r.cacheKB[0] < 4 ? 2 : 1;
+  return m.levels || m.cacheBlocksKB.map((_, i) => first + i);
+}
+
+/* What a drive can do, from its IDENTIFY words or as a report says it */
+export function modes(d) {
+  const w = d.ata && d.ata.identify;
+  if (!w) return { modes: d.modes || '', dma: d.dma || '', ata: '' };
+  const top = bits => bits ? 31 - Math.clz32(bits) : -1, u = w[53] & 4 ? w[88] : 0;
+  const pio = w[53] & 2 && w[64] & 3 ? (w[64] & 2 ? 4 : 3) : Math.min(w[51] >> 8, 2);
+  const name = ['UltraDMA/16', 'UltraDMA/25', 'UltraDMA/33', 'UltraDMA/44', 'UltraDMA/66', 'ATA-100', 'ATA-133'];
+  const on = top(u >> 8 & 255), old = top(w[63] >> 8 & 255);
+  return {
+    modes: [`PIO ${pio}`, w[63] & 255 && `DMA ${top(w[63] & 255)}`, u & 255 && `UDMA ${top(u & 255)}${name[top(u & 255)] ? ` (${name[top(u & 255)]})` : ''}`].filter(Boolean).join(', '),
+    dma: on >= 0 ? `UDMA ${on}` : old >= 0 ? `DMA ${old}` : '',
+    ata: w[80] > 0 && w[80] < 0xFFFF ? `ATA-${top(w[80])}` : 'ATA',
+  };
+}
+
+/* The controller the boot drive is on, or '' if that is not known. Older codes only have the chip on the VL-bus */
+const named = p => Object.hasOwn(CONTROLLERS, p.vendor + p.device) ? CONTROLLERS[p.vendor + p.device] : '';
+export function controller(r) {
+  const p = Number.isInteger(r.storagePci) ? r.pci[r.storagePci] : null;
+  return p ? named(p) || `${VENDORS[p.vendor] || 'PCI'} ${p.vendor}:${p.device}` : r.storage || r.vlbIde || '';
+}
+/* All disk controllers on the PCI bus */
+export const pciControllers = r => [...new Set(r.pci.map(named).filter(Boolean))];
+
+/* The part "Additional Tests", as [label, value] */
+export function notes(r) {
+  const own = r.more, ofDrive = ([k]) => /^(ATA |Read 1|Random 4)/.test(k);
+  if (own) return { system: own.filter(l => !ofDrive(l)), drive: own.filter(ofDrive) };   /* a text report has them itself */
+  const c = r.cpu, b = r.mbCache, d = r.disk, a = d && d.ata, isa = r.isa;
+  const pio = p => !has(p) ? '' : p < 0 ? ', <PIO 0' : `, ~PIO ${p}`, rom = o => `${o.segment},${o.kb}KB${has(o.ns) ? `,${o.ns}ns` : ''}`;
+  const row = (label, v) => v ? [[label, v]] : [];
+  return {
+    system: [
+      ...row('CPU multiplier', has(c.multiplier) && `${n(c.multiplier, 1)}${c.multiplierAssumed ? ' (worked out from the clock speed)' : ''}`),
+      ...row('CPU L1 cache', (has(r.cacheKB[0]) || c.l1Mode) && `${has(r.cacheKB[0]) ? `${r.cacheKB[0]} KB` : 'unknown size'}${way(c.l1Mode)}`),
+      ...row('CPU bugs', c.bugs.join(', ')),
+      ...row('Cyrix ID registers', c.cyrixDir && c.cyrixDir.map(x => `${x}h`).join(', ')),
+      ...row('ISA bus clock', has(isa.mhz) ? `${n(isa.mhz, 2)} MHz (${n(1000 / isa.mhz)} ns)` : has(isa.readNs) && `not found, read ${isa.readNs} ns`),
+      ...row('ISA 8-bit read', has(isa.mhz) && has(isa.readNs) && `${isa.readNs} ns`),
+      ...row('MB Cache', b && (b.kb ? `${b.kb}KB${way(b.mode)}${has(b.ns) && has(b.ramNs) ? ` (${n(b.ns)}ns/${n(b.ramNs)}ns)` : ''}` : 'not found')),
+      ...row('Random access', b && has(b.ramNs) && [has(b.l1Ns) && `L1 ${+n(b.l1Ns, 1)} ns`, b.kb && has(b.ns) && `MB Cache ${+n(b.ns, 1)} ns`, `RAM ${+n(b.ramNs, 1)} ns`].filter(Boolean).join(', ')),
+      ...row('Storage Ctrl', controller(r)),
+      ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o)]),
+      ...row('SYS BIOS', r.systemBios && has(r.systemBios.ns) && rom(r.systemBios)),
+    ],
+    drive: [
+      ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns${pio(a.registerPio)}`),
+      ...row('ATA 16-bit data', a && has(a.data16Ns) && `${a.data16Ns} ns${pio(a.dataPio)}, ${kbs(a.data16KBs)}`),
+      ...row('ATA 32-bit data', a && has(a.data32Ns) && `${a.data32Ns} ns, ${kbs(a.data32KBs)}`),
+      ...row('ATA command', a && has(a.commandUs) && `${n(a.commandUs, 1)} us`),
+      ...row(d && d.sequential ? `Read ${d.sequential.map(s => s.sectors).join('/')} sect.` : '', d && d.sequential && `${d.sequential.map(s => has(s.kbs) ? s.kbs : '-').join(' / ')} KB/s`),
+      ...row('Random 4 KB reads', d && has(d.random4KPerSecond) && `${n(d.random4KPerSecond, 1)} per s, ${Math.floor(d.random4KPerSecond * 4)} KB/s`),
+    ],
+  };
+}
+
+const TYPE = { 1: 'FPM', 2: 'EDO', 4: 'SDRAM', 7: 'DDR SDRAM', 8: 'DDR2 SDRAM' };
+/* A memory module, from its SPD bytes or as a report says it */
+export function module(m) {
+  if (!m.spd) return { type: m.type, mb: m.sizeMB, ns: m.cycleNs, part: m.part, by: m.by };
+  const s = m.spd, bank = s[31], one = bank && !(bank & bank - 1);   /* two bits: banks of different size */
+  const sync = s[2] === 4 || s[2] === 7, ns = (s[9] >> 4) + (s[9] & 15) / 10;
+  return { type: TYPE[s[2]] || `type ${s[2]}`, mb: one && (s[2] === 4 || s[2] === 7 && bank >= 8) ? bank * 4 * s[5] : null,
+    ns: sync && (s[9] & 15) < 10 && ns ? ns : null, part: m.part, by: `JEDEC bank ${m.makerBank}, ${m.maker}h` };
+}
+
+export const VENDORS = { '8086': 'Intel', '1106': 'VIA', '1039': 'SiS', '10B9': 'ALi', '1045': 'OPTi', '1022': 'AMD', '1002': 'ATI', '5333': 'S3', '102B': 'Matrox',
+  '10DE': 'NVIDIA', '121A': '3dfx', '9004': 'Adaptec', '1013': 'Cirrus Logic', '10EC': 'Realtek', '10B7': '3Com', '1060': 'UMC', '105A': 'Promise',
+  '1095': 'CMD / Silicon Image', '1103': 'HighPoint', '1102': 'Creative', '100B': 'National Semiconductor', '1078': 'Cyrix' };
+
+export function report(r) {
+  const out = [], rule = ` ${'─'.repeat(75)}`, c = r.cpu, d = r.disk, m = r.memory, x = notes(r);
+  const put = (...l) => out.push(...l), row = (k, v) => { if (has(v) && v !== false) put(`${k.padEnd(18)}: ${v}`); };
+  const title = t => put(rule, '', `                ${t}`, '');
+  put(rule, `System Speed Test  Ver ${r.version}`, rule, '');
+  row('CPU is in V86 mode', r.v86 ? 'Yes' : 'No'); if (r.windows) row('Windows', 'Yes');
+  row('Processor', `${c.name || 'Unknown'}${c.mhz ? `  ${c.mhz} MHz` : ''}`);
+  row('CPUID (TFMS)', c.cpuid);
+  row('Feature', c.features && `${c.features}h  MMX(tm):${parseInt(c.features, 16) & 0x800000 ? 'Yes' : 'No'}`);
+  r.cacheKB.forEach((kb, i) => row(`L${i + 1} Cache size`, has(kb) && `${kb} KB`));
+  row('CPU speed index', has(c.benchmark) && n(c.benchmark, 2));
+  put(''); row('Total memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row('Memory Bandwidth', has(r.memoryBandwidth) && `${n(r.memoryBandwidth, 2)} MB/s`); row('Video', r.video);
+  if (d) {
+    put(''); row('Hard drive', d.sizeMB ? mb(d.sizeMB) : 'found');
+    const sub = (k, v) => { if (v) put(`                  ${k.padEnd(23)}: ${v}`); }, ms = v => has(v) ? `${n(v, 2)} ms` : null, two = (a, b) => (has(a) || has(b)) && `${a ?? '-'} / ${b ?? '-'}`;
+    const speed = v => has(v) ? kbs(v) : null;
+    put(`           └───── Model (PM): ${d.model || 'Unknown'}`, `                  Tested in ${d.test === 'full' ? 'FULL' : 'FAST'} mode`);
+    sub('Average/Max seek time', two(ms(d.averageSeekMs), ms(d.maxSeekMs))); sub('Random seek time', ms(d.randomSeekMs)); sub('Track-to-track seek', ms(d.trackToTrackMs)); sub('Random access time', ms(d.randomAccessMs));
+    if (d.verifyMeaningless) sub('Linear verify speed', 'not meaningful');
+    for (const k of ['verify', 'read', 'write']) if (!(k === 'verify' && d.verifyMeaningless)) { sub(`Linear ${k} speed`, speed(d[k].average)); sub(`Min/Max ${k} speed`, two(speed(d[k].min), speed(d[k].max))); }
+    sub('Buffered read speed', speed(d.bufferedRead)); sub('Hard Drive speed index', has(d.index) && n(d.index, 2));
+  }
+  put(''); row('Mainboard chipset', r.chipset || 'Unknown'); row('Mainboard model', r.board || 'Unknown'); row('BIOS vendor', r.bios && `${r.bios}${r.biosDate ? ` (${r.biosDate})` : ''}`); row('OS version', r.os);
+
+  const can = d && modes(d);
+  if (d && (can.modes || d.firmware)) {
+    title('ATA/ATAPI Device Information');
+    put(`───<${can.ata || 'ATA'}>─ ${d.model || 'Unknown'}`);
+    for (const [k, v] of [['Firmware Revision', d.firmware], ['Maximum Transfer Mode', can.modes], ['Selected DMA Transfer Mode', can.dma]]) if (v) put(`           ${k.padEnd(30)}: ${v}`);
+    const w = d.ata && d.ata.identify;
+    if (w && (w[217] === 1 || w[217] > 0x400 && w[217] < 0xFFFF)) put(`           ${'Spindle Speed'.padEnd(30)}: ${w[217] === 1 ? 'None (solid state)' : `${w[217]} RPM`}`);
+  }
+  if (m) for (const [k, name] of [['', ''], ['MMX', 'MMX(tm) ']]) if (m[`read${k}`]) {
+    if (!k) title('Cache/Memory Benchmark'); else put('', `                ${name}Cache/Memory Benchmark`);
+    const line = '─'.repeat(14), cell = v => has(v) ? `${n(v, 2).padStart(9)} MB/s` : '        -     ', head = ['Read', 'Write', 'Move', 'Average'].map((t, i) => (k && i < 3 ? `MMX ${t}` : t));
+    const kinds = { read: m[`read${k}`], write: m[`write${k}`], move: m[`move${k}`] };
+    const cells = (t, f) => `│ ${t.padEnd(14)}│${[kinds.read, kinds.write, kinds.move].map(f).concat(average(kinds, f)).map(cell).join('│')}│`;
+    put(`                ┌${Array(4).fill(line).join('┬')}┐`, `                │${head.map(t => t.padStart(7 + Math.ceil(t.length / 2)).padEnd(14)).join('│')}│`, `┌${line}─┼${Array(4).fill(line).join('┼')}┤`,
+      ...levels(r).map((l, i) => cells(`Cache Level ${l}`, s => s.cache[i])), cells('Memory', s => s.memory), `└${line}─┴${Array(4).fill(line).join('┴')}┘`);
+  }
+  if (r.modules.length) {
+    title('Memory Modules Information');
+    r.modules.map(module).forEach((s, i) => {
+      put(`<Module ${i + 1}>`);
+      for (const [k, v] of [['Memory Type', s.type], ['Memory Module Size', s.mb && mb(s.mb)], ['SDRAM Cycle time (tCYC)', s.ns && `${n(s.ns, 1)} ns`], ['Manufacturer', s.by], ["Manufacturer's Part Number", s.part]]) if (v) put(`           ${k.padEnd(30)}: ${v}`);
+    });
+  }
+  if (r.pci.length) {
+    title('PCI/AGP Device Information');
+    for (const p of r.pci) {
+      put(`VEN_${p.vendor}, DEV_${p.device}, REV_${p.revision}${p.subVendor ? `, SUBSYS_${p.subDevice}${p.subVendor}` : ''}${Object.hasOwn(VENDORS, p.vendor) ? `  ${VENDORS[p.vendor]}` : ''}`);
+    }
+  }
+  title('Additional Tests');
+  for (const [k, v] of x.system) row(k, v);
+  if (x.drive.length) { put('', 'Hard drive'); for (const [k, v] of x.drive) row(k, v); }
+  put(rule, '', 'End of report.');
+  return out.join('\n');
+}

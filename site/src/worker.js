@@ -6,8 +6,11 @@
  *   GET  /                  the start page; for a QR code the script reads the part after #
  *   GET  /?CODE             from a browser: shows the result and saves nothing
  *   GET  /r/ID              a saved result
+ *   GET  /r/ID.png          its picture for message boards; /r/ID-small.png is a banner. See picture.js
  *   GET  /u/NAME            everything sent under a name; ?page=1 for older ones
  *   GET  /find?name=        to /u/NAME
+ *   GET  /search?q=&cpu=&chipset=&storage=&drive=&board=&video=&sort=&checked=1&page=    see search.js
+ *   GET  /charts?what=&by=  averages for each processor, drive and so on
  *   POST /show, /save, /name    the forms, with code=, code=, id= and name=. /show also takes a file, report=
  *                           code can be a text report everywhere; see ../public/report.js
  *
@@ -19,6 +22,7 @@
  *   GET  /api/names/NAME?page=0 {name, more, results: [{id, created, source, cpu, drive}]}
  *                           owned: whoever is logged in under that name claimed it
  *   POST /api/results/ID/claim  the name given over HTTP, if there is one; needs a login
+ *   POST /api/compare       the code as text: how it compares with the others; saves nothing
  *   GET  /api/me            {in, name, logins}
  *
  * Only over HTTPS:
@@ -31,6 +35,8 @@ import SpeedsysCode from '../../web/speedsys-code.js';
 import { admin } from './admin.js';
 import { Refused, cleanName, go, goodName, secure, visitor } from './common.js';
 import { account, chooseName, forget, inside, login, logins, logout, password, siteOf } from './login.js';
+import { charts, compare, keep, search } from './search.js';
+import { large, small } from './picture.js';
 import * as plain from './plain.js';
 import { clean, codeIn, isReport, parse, textOf } from '../public/report.js';
 
@@ -81,6 +87,11 @@ async function route(request, env, url) {
     if (naming) return json(await setName(request, env, url, naming[1], await limitedText(request)));
     return json(await save(request, env, await limitedText(request, MAX_TEXT), 'web', await account(request, env, url)));
   }
+  if (path === '/api/compare' && request.method === 'POST') {
+    fromHere(request, url);
+    const code = sent(await limitedText(request, MAX_TEXT));
+    return json(await compare(env, await idOf(code), decoded(code), decoded));
+  }
   if (!get) throw new Refused(405, 'This does not work here.');
   if (path === '/' && url.search.length > 1) {
     if (/^SPEEDSYS\//i.test(request.headers.get('User-Agent') || '')) {
@@ -98,10 +109,22 @@ async function route(request, env, url) {
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
   if (path === '/') return plain.home();
+  if (path === '/search') return plain.search(await search(env, url.searchParams, decoded));
+  if (path === '/charts') return plain.charts(await charts(env, url.searchParams, decoded));
   if (path === '/find') return go('/u/' + encodeURIComponent((url.searchParams.get('name') || '').trim() || '-'));
+  const drawn = /^\/r\/([0-9a-z]{8})(-small)?\.png$/.exec(path);
+  if (drawn) {
+    /* Cloudflare and browsers keep it for an hour and not longer, as a result can be hidden */
+    const kept = globalThis.caches?.default, key = `https://${url.host}${path}`, old = kept && await kept.match(key);
+    if (old) return old;
+    const r = decoded((await byId(env, drawn[1])).code), address = `dbcc.net/r/${drawn[1]}`;
+    const res = new Response(await (drawn[2] ? small : large)(r, address), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' } });
+    if (kept) await kept.put(key, res.clone());
+    return res;
+  }
   if (path.startsWith('/r/')) {
     const a = await byId(env, path.slice(3));
-    return plain.saved(a, decoded(a.code), secure(request, url), await account(request, env, url));
+    return plain.saved(a, decoded(a.code), secure(request, url), await account(request, env, url), url.host);
   }
   if (path.startsWith('/u/')) {
     const page = Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0);
@@ -251,6 +274,7 @@ async function save(request, env, text, source, me = null) {
     .bind(id, code, now, source, r.cpu.name + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''), r.disk ? r.disk.model : '',
       request.headers.get('CF-Connecting-IP') || '', (request.headers.get('User-Agent') || '').slice(0, 300),
       me && me.name ? me.id : null, me ? me.name : null, me ? me.name_key : null).run();
+  await keep(env, id, r).run();
   return { id, isNew: true, name: me ? me.name : null, waiting: false, owned: !!(me && me.name) };
 }
 

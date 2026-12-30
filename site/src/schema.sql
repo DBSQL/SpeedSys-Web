@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   account TEXT NOT NULL,
   expires INTEGER NOT NULL
 );
+-- What is in each result, to search and compare. All of it comes from results.code, see src/search.js;
+-- lines that are missing or of an older version are made when somebody searches.
+CREATE TABLE IF NOT EXISTS facts (
+  id       TEXT PRIMARY KEY,          -- results.id
+  version  INTEGER NOT NULL,
+  cpu TEXT, chipset TEXT, storage TEXT, drive TEXT, board TEXT, video TEXT,   -- in capitals, without (tm)
+  cpu_index REAL, memory REAL, disk_index REAL, disk_read REAL, disk_buffer REAL, disk_access REAL,
+  odd      INTEGER,                   -- 1: tested under Windows or in V86 mode, not compared with
+  words    TEXT                       -- everything that can be searched
+);
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account);
 CREATE INDEX IF NOT EXISTS results_owner ON results (owner, created);
 CREATE INDEX IF NOT EXISTS results_claim ON results (claim_key);

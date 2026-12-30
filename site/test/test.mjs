@@ -1,9 +1,11 @@
 /* Tries both ways in. The groups run at the same time, each with its own server
  * and empty database, because the limits count per server. */
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { full, report } from './encode.mjs';
+import { crc32, inflateSync } from 'node:zlib';
+import { full, machine, report } from './encode.mjs';
 import { clean, codeIn, parse } from '../public/report.js';
 import { keyOf } from '../public/name.js';
 import { environment, site as serve } from '../local.mjs';
@@ -170,6 +172,55 @@ group('old browsers', async ({ PORT, site, adm }) => {
   r = await old('POST', '/save', { code: c }, 'Origin: null\r\n'); ok('a hidden form elsewhere: 403', r.status === 403);
   r = await old('POST', '/save', { code: c }, 'Referer: http://example.org/x\r\n'); ok('a form elsewhere (Referer): 403', r.status === 403);
   r = await old('GET', '/?' + full()); ok('names stay text', r.status === 200 && !/<(img|b>1999|u>ssd|i>part)/i.test(r.text) && !/<script>/i.test(r.text) && r.text.includes('&#60;IMG'));
+}),
+group('search and compare', async ({ site, post, adm }) => {
+  const get = async p => { const r = await fetch(site + p); return { status: r.status, text: await r.text() }; }, found = r => [...new Set(r.text.match(/\/r\/\w{8}/g) || [])].length;
+  const all = [
+    { cpu: 'AMD AM5X86', mhz: 133, index: 44, chipset: 'OPTI 82C495', drive: 'QUANTUM FIREBALL', read: 4000, vlb: 1 },
+    { cpu: 'AMD AM5X86', mhz: 133, index: 48, chipset: 'SIS 85C471', drive: 'ST3491', read: 1500, access: 30, vlb: 2 },
+    { cpu: 'INTEL PENTIUM', mhz: 100, index: 80, chipset: 'INTEL 82430FX (TRITON)', drive: 'QUANTUM FIREBALL', read: 6000, access: 12, pci: [[0x8086, 0x122D], [0x8086, 0x7010]] },
+    { cpu: 'INTEL PENTIUM', mhz: 100, index: 5, chipset: 'WINDOWSY', drive: 'SLOW 100%', windows: 1 }];
+  const sent = []; for (const m of all) sent.push(await (await post(machine(m))).json());
+  ok('all saved', sent.every(a => a.isNew), JSON.stringify(sent));
+  await post(report('AMD Am5x86(tm)'));
+  let r = await get('/search'); ok('search: everything', r.status === 200 && found(r) === 5 && r.text.includes('5 results'), found(r));
+  ok('it knows what there is', r.text.includes('<option value="OPTI 82C495">') && r.text.includes('<option value="QDI QD6500">'));
+  for (const [q, n] of [['cpu=am5x86', 3], ['cpu=Am5x86(tm)+133', 2], ['chipset=82c495', 1], ['storage=qd6500', 1], ['storage=piix3', 1], ['drive=fireball&cpu=pentium', 1], ['q=8086:7010', 1], ['q=fireball+amd', 1], ['q=ms-dos+6.22', 4],
+    ['drive=100%25', 1], ['drive=%25', 1], ['cpu=_', 0], ['cpu=%27+OR+1=1', 0], ['cpu=am5x86&checked=1', 2], ['chipset=nothing', 0], ['sort=nonsense', 5], ['page=1', 0], ['page=-3', 5]]) ok(`search: ${q}`, found(await get('/search?' + q)) === n, found(await get('/search?' + q)));
+  const order = async s => (await get('/search?checked=1&sort=' + s)).text.match(/\/r\/(\w{8})/g).map(x => sent.findIndex(a => a.id === x.slice(3))).join('');
+  ok('fastest first', await order('cpu_index') === '2103', await order('cpu_index')); ok('shortest first', (await order('disk_access')).startsWith('2'), await order('disk_access'));
+  r = await get('/search?cpu=%22%3E%3Cscript%3Ealert(1)%3C/script%3E'); ok('what is typed stays text', r.status === 200 && !r.text.includes('<script>alert'));
+  await post(full()); r = await get('/search'); const c2 = await get('/charts'); ok('what is in a code too', !/<(img|b>1999|u>ssd|i>part|script>)/i.test(r.text + c2.text));
+  r = await get('/charts?what=cpu&by=cpu_index'); ok('charts: the average', /AMD AM5X86 133 MHZ<\/a><\/td><td align="right">46</.test(r.text), r.text.slice(900, 2500)); ok('charts: not under Windows', !r.text.includes('WINDOWSY') && />80<\/td>/.test(r.text));
+  for (const p of ['/charts?what=storage&by=disk_read', '/charts?what=drive&by=disk_access', '/charts?what=x&by=y', '/charts?what=constructor&by=__proto__']) ok(p, (await get(p)).status === 200);
+  const cmp = async (body, origin = site) => { const x = await fetch(site + '/api/compare', { method: 'POST', body, headers: { Origin: origin } }); return { status: x.status, ...await x.json() }; };
+  let a = await cmp(machine(all[1])), m = a.all.find(x => x.name === 'Processor benchmark');
+  ok('compare: not with itself, not with Windows', m.n === 3 && m.own === 48 && !m.values.includes(48) && !m.values.includes(5), JSON.stringify(m));
+  ok('compare: the same processor', m.same[0].n === 1 && m.same[0].mean === 44, JSON.stringify(m.same)); const t = a.all.find(x => x.lower); ok('compare: less is better', t.better === 0 && t.own === 30, JSON.stringify(t));
+  const before = found(await get('/search')); a = await cmp(machine({ cpu: 'NEVER SAVED', index: 1e6 })); ok('compare saves nothing', a.all[0].better === 1 && found(await get('/search')) === before);
+  ok('compare: a report', (await cmp(report('Other'))).all.length > 2); ok('compare: a damaged code', (await cmp('ABC')).status === 400); ok('compare: from elsewhere', (await cmp(machine({}), 'https://example.org')).status === 403);
+  await adm({ id: sent[0].id, do: 'hide' }); ok('hidden ones are not found', found(await get('/search?chipset=82c495')) === 0 && !(await get('/charts?what=chipset&by=cpu_index')).text.includes('OPTI 82C495'));
+  await adm({ id: sent[0].id, do: 'delete' }); await post(machine(all[0])); ok('and come back only when sent after deleting', found(await get('/search?chipset=82c495')) === 1);
+}),
+group('pictures', async ({ site, post, adm }) => {
+  /* Reads the file as a browser would: every part's checksum, the size, all lines, only colours that exist */
+  const read = b => { let at = 8, seen = {}; if (b.toString('latin1', 1, 4) !== 'PNG') throw new Error('no PNG');
+    while (at < b.length) { const n = b.readUInt32BE(at), name = b.toString('latin1', at + 4, at + 8); if (crc32(b.subarray(at + 4, at + 8 + n)) !== b.readUInt32BE(at + 8 + n)) throw new Error('checksum of ' + name); seen[name] = b.subarray(at + 8, at + 8 + n); at += 12 + n; }
+    const w = seen.IHDR.readUInt32BE(0), h = seen.IHDR.readUInt32BE(4), raw = inflateSync(seen.IDAT), row = w / 2 + 1, used = new Set();
+    for (let y = 0; y < h; y++) for (let x = 0; x < row; x++) { const v = raw[y * row + x]; if (!x) { if (v) throw new Error('filter'); } else { used.add(v >> 4); used.add(v & 15); } }
+    return { w, h, whole: raw.length === row * h && !!seen.IEND, right: Math.max(...used) < seen.PLTE.length / 3, colors: used.size }; };
+  const get = async p => { const r = await fetch(site + p); return { status: r.status, type: r.headers.get('content-type'), keep: r.headers.get('cache-control'), body: Buffer.from(await r.arrayBuffer()) }; };
+  let id;
+  for (const [name, body] of [['41 points', codes['n_41mmx.txt']], ['81 points', codes['n_81mmx.txt']], ['no drive', codes['s_nodrive.txt']], ['everything', full()], ['a report', report('Other(tm) \u00fc')], ['very fast', machine({ cpu: 'X'.repeat(60), index: 1e5, ram: 5e4, read: 4e6, score: 2e5 })], ['Windows', machine({ windows: 1 })]]) {
+    ({ id } = await (await post(body)).json());
+    for (const [kind, w, h] of [['', 640, 480], ['-small', 468, 60]]) { const a = await get(`/r/${id}${kind}.png`); let p = {}; try { p = read(a.body); } catch (e) { p.error = e.message; }
+      ok(`picture${kind}, ${name}`, a.status === 200 && a.type === 'image/png' && p.w === w && p.h === h && p.whole && p.right && p.colors > 3 && a.body.length < 40000, JSON.stringify({ ...a, body: a.body.length, ...p })); }
+  }
+  ok('kept for an hour', (await get(`/r/${id}.png`)).keep === 'public, max-age=3600');
+  const page = (await get('/r/' + id)).body.toString(); ok('the page has the codes', page.includes(`[url=https://127.0.0.1`) && page.includes(`/r/${id}-small.png[/img][/url]`) && page.includes(`/r/${id}.png">`) && page.includes('og:image'));
+  const evil = (await (await post(full('X"><script>', ''))).json()).id, t = (await get('/r/' + evil)).body.toString(); ok('nothing gets out of the preview', !/<script>/i.test(t));
+  ok('no picture', (await get('/r/00000000.png')).status === 404); ok('another kind', (await get(`/r/${id}-big.png`)).status === 404);
+  await adm({ id, do: 'hide' }); ok('not of a hidden one', (await get(`/r/${id}.png`)).status === 404);
 }),
 group('names', async ({ site, post, adm, dos }) => {
   const name = (id, n, origin = site) => fetch(`${site}/api/results/${id}/name`, { method: 'POST', body: n, headers: { Origin: origin } });
@@ -380,5 +431,45 @@ group('limit', async ({ dos }) => {
   /* 45: a new minute can start in between, and then one of the two still gets more than 20 */
   let seen = 0; for (let i = 0; i < 45; i++) if (/ 429 /.test(await dos(c))) seen++; ok('too many: 429', seen > 0);
 })]);
+
+/* The graduations: no label outside or over another, no line through a label */
+{ const { DRIVES, NARROW, PROCESSORS, WIDE, labels, scale } = await import('../public/marks.js');
+  for (const [name, sets] of [['processors', PROCESSORS], ['drives', DRIVES]]) for (const [end] of sets) for (const size of [WIDE, NARROW]) {
+    const all = labels(scale(sets, end * .9), size), last = m => m.x + m.name.length, up = m => m.row < size.lanes, out = m => up(m) ? -m.row : m.row;
+    const bad = all.flatMap(a => [(a.x < 0 || last(a) > size.columns || a.at > last(a)) && a.name,
+      ...all.map(b => a !== b && up(a) === up(b) && ((a.row === b.row && a.x <= b.x && last(a) + .5 > b.x) || (out(a) > out(b) && a.at > b.x - .1 && a.at < last(b))) && `${a.name} / ${b.name}`)]).filter(Boolean);
+    ok(`graduations, ${name} to ${end}, ${size.columns} columns`, !bad.length, bad.join('; '));
+  }
+  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2800, 9000].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,2800');
+}
+
+/* The controller of the boot drive */
+{ const { controller } = await import('../public/text.js'), { factsOf } = await import('../src/search.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  for (const [f, want] of [['s_vlbide.txt', 'VLB IDE'], ['s_opti.txt', 'OPTi 82C611'], ['s_piix.txt', 'Intel 82371SB PIIX3 Dual EIDE'], ['s_scsi.txt', 'NCR/LSI 53C810/A/AE PCI-SCSI I/O Processor'], ['s_nodrive.txt', '']]) {
+    const r = decode(codes[f]); ok(`controller, ${f}`, controller(r) === want && (!want || factsOf(r).storage === want.toUpperCase()), controller(r)); }
+  ok('a controller without a name', controller({ storagePci: 0, pci: [{ vendor: 'ABCD', device: '1234' }] }) === 'PCI ABCD:1234');
+}
+/* The report display */
+{ const { report: shown } = await import('../public/text.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  for (const [f, code] of Object.entries(codes)) { const t = shown(decode(code)), l = t.split('\n'); ok(`report display, ${f}`, l.every(x => x.length <= 80) && !/undefined|null|NaN|\[object/.test(t) && /^Processor {9}: \S/m.test(t) && l.at(-1) === 'End of report.', l.find(x => x.length > 80 || /undefined|null|NaN/.test(x))); }
+  const t = shown(decode(full())); ok('report display, everything', !/undefined|null|NaN|\[object/.test(t) && /Memory Modules/.test(t) && /Memory Type  *: SDRAM/.test(t), t.match(/.*(undefined|null|NaN).*/)?.[0]);
+  const old = parse(clean(report())), u = shown(old); ok('report display, a report without a code', !/undefined|null|NaN|SECRET/.test(u) && /Cache Level 1/.test(u), u.match(/.*(undefined|null|NaN).*/)?.[0]);
+}
+/* The memory graph: 11 points in older codes, 41 in newer ones, always with the same marks below */
+{ const { views } = await import('../public/view.js');
+  for (const [f, n, graphs] of [['f_ok.txt', 11, 0], ['n_41.txt', 41, 1], ['n_41mmx.txt', 41, 2], ['n_81.txt', 81, 1], ['n_81mmx.txt', 81, 2]]) {
+    const r = createRequire(import.meta.url)('../../web/speedsys-code.js').decode(codes[f]), charts = [], none = () => null;
+    views({ el: none, card: none, list: none, bar: none, lineChart: c => { charts.push(c); } }).result(r);
+    const mem = charts.filter(c => /^Memory/.test(c.label));
+    ok(`memory graph, ${f}`, mem.length === (graphs || (r.memory?.readMMX ? 2 : 1)) && mem.every(c => c.x.length === n && c.places.length === n && c.places[0] === 0 && c.places.at(-1) === 1 && c.places.every((p, i) => !i || p > c.places[i - 1]) && c.series.every(s => s.points.length === n) && new Set(c.x).size === n
+      && c.ticks.map(([i, x]) => x).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB'), JSON.stringify(mem[0]?.ticks));
+  }
+}
+/* Results from before there was a search are found too */
+{ const env = environment(':memory:', 'x', {}), go = p => worker.fetch(new Request('https://dbcc.net' + p), env).then(r => r.text()); const codesIn = Object.values(codes);
+  for (const c of codesIn) await worker.fetch(new Request('https://dbcc.net/api/results', { method: 'POST', body: c, headers: { Origin: 'https://dbcc.net' } }), env);
+  await env.DB.prepare('DELETE FROM facts').run(); await env.DB.prepare("INSERT INTO results (id, code, created, source, cpu, drive) VALUES ('damaged0', 'ABC', 1, 'web', 'X', 'Y')").run();
+  const t = await go('/search'); ok('older results are found', codesIn.length + 1 === new Set(t.match(/\/r\/\w{8}/g)).size, t.length); await go('/search?q=pentium');
+}
 console.log(failed ? `${failed} of ${done} FAILED` : `all ${done} passed`);
 process.exitCode = failed ? 1 : 0;

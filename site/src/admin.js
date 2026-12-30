@@ -56,6 +56,7 @@ export async function admin(request, env, url, who) {
     }[f.get('do')];
     if (!sql) return html('<p>Unknown action.</p>', 400);
     await env.DB.prepare(sql).bind(id).run();
+    if (f.get('do') === 'delete') await env.DB.prepare('DELETE FROM facts WHERE id = ? AND id NOT IN (SELECT id FROM results)').bind(id).run();
     return new Response(null, { status: 303, headers: { Location: here(pageOf(url)) } });
   }
   if (request.method !== 'GET') return html('<p>This does not work here.</p>', 405);

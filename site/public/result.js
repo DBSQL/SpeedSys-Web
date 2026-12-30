@@ -4,9 +4,12 @@
  * page the server sent, which stays in browsers too old for modules. The texts in a
  * result come from outside, so they only ever go through el(), which sets them as text. */
 import './speedsys-code.js';
-import { el, lineChart } from './chart.js';
+import { bar, el, lineChart } from './chart.js';
+import { compare } from './compare.js';
+import { screen } from './screen.js';
+import { report } from './text.js';
 import { clean, codeIn, isReport, parse, textOf } from './report.js';
-import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, fmt, savedOn, views } from './view.js';
+import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, fmt, savedOn, views } from './view.js';
 
 const SpeedsysCode = self.SpeedsysCode;
 const main = document.getElementById('main');
@@ -14,19 +17,42 @@ const card = (title, order, ...kids) => el('section', { className: `card o${orde
 const view = views({
   el, card, lineChart,
   list: rows => el('dl', {}, rows.map(([k, ...v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
-  bar(name, v, end) {
-    const fill = el('i', {}); fill.style.width = `calc(${(v / end * 100).toFixed(2)}% - 4px)`;
-    return el('div', {}, el('div', { className: 'bar' }, fill, el('b', {}, fmt(v, 2)), el('span', {}, name)), el('div', { className: 'ends' }, el('span', {}, '0'), el('span', {}, fmt(end))));
-  },
+  bar,
 });
 const key = t => el('span', { className: 't-green' }, t);
-function show(r, ...before) {
+function show(code, r, ...before) {
   const v = view.result(r);
   document.title = `${v.name} - SPEEDSYS results`;
   document.getElementById('version').textContent = `Ver ${r.version}`;
   main.replaceChildren(...[...before, el('h1', {}, v.name), el('p', { className: 'sub' }, v.line),
     v.warning && el('div', { className: 'note' }, el('p', {}, v.warning)),
-    el('div', { className: 'screen' }, el('div', {}, v.left), el('div', {}, v.right))].filter(Boolean));
+    displays(code, r, v)].filter(Boolean));
+}
+
+/* The two displays: SPEEDSYS's graphics screen, and its report as DOS shows it. On a small
+ * screen their letters would be tiny, so there is a third one, and it comes first there. */
+function displays(code, r, v) {
+  const make = {
+    Screen: () => el('div', { className: 'scroll' }, screen(r)),
+    Report: () => el('div', { className: 'scroll' }, el('pre', { className: 'dos' }, report(r))),
+    Compare: () => compare(code),
+    Phone: () => el('div', { className: 'screen' }, el('div', {}, v.left), el('div', {}, v.right)),
+  };
+  const box = el('div', {}), small = matchMedia('(max-width: 759px)');
+  let chosen = null;
+  try { chosen = localStorage.getItem('display'); } catch { /* not allowed here */ }
+  const open = name => {
+    for (const b of tabs.children) b.setAttribute('aria-pressed', b.textContent === name);
+    box.replaceChildren(make[name]());
+  };
+  const tabs = el('div', { className: 'tabs', role: 'group', ariaLabel: 'Display' }, Object.keys(make).map(name => el('button', { type: 'button', className: name === 'Phone' ? 'small' : '', onclick() {
+    chosen = name; open(name);
+    try { localStorage.setItem('display', name); } catch { /* not allowed here */ }
+  } }, name)));
+  const start = () => open(small.matches ? make[chosen] ? chosen : 'Phone' : chosen && chosen !== 'Phone' && make[chosen] ? chosen : 'Screen');
+  small.onchange = start;
+  start();
+  return el('div', {}, tabs, box);
 }
 
 function message(title, text) {
@@ -39,6 +65,21 @@ function link(id) {
   const address = `${location.origin}/r/${id}`, copy = el('button', { type: 'button' }, 'Copy the link');
   copy.onclick = async () => { try { await navigator.clipboard.writeText(address); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy it from the address bar'; } };
   return copy;
+}
+
+/* Pictures of a result with the codes to post them */
+function pictures(id) {
+  const address = `${isSecureContext ? location.origin : `https://${location.host}`}/r/${id}`, area = el('div', {});
+  const row = (name, value) => {
+    const box = el('input', { readOnly: true, value, ariaLabel: name, spellcheck: false, onfocus() { box.select(); } }), copy = el('button', { type: 'button' }, 'Copy');
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(value); copy.textContent = 'Copied'; } catch { box.focus(); copy.textContent = 'Press Ctrl+C'; } };
+    return el('div', {}, el('p', { className: 'soft' }, name), el('div', { className: 'ask' }, box, copy));
+  };
+  const one = (title, kind, width, height) => el('section', {}, el('h3', {}, title), el('img', { src: `/r/${id}${kind}`, width, height, alt: 'The picture' }),
+    row('Message board (BBCode)', boardCode(address, kind)), row('Web page (HTML)', `<a href="${address}"><img src="${address}${kind}" width="${width}" height="${height}" alt="SPEEDSYS results"></a>`), row('Only the picture', address + kind));
+  const all = el('details', { className: 'pictures' }, el('summary', {}, 'Post it on a message board'), area);
+  all.ontoggle = () => { if (all.open && !area.firstChild) area.append(one('The whole screen', '.png', 640, 480), one('A banner, for example for a signature', '-small.png', 468, 60)); };
+  return all;
 }
 
 /* Asks who sent a result, or shows it. The first name given to a result stays. */
@@ -142,13 +183,13 @@ function unsaved(code, r) {
       if (!res.ok) throw new Error(a.error);
       history.replaceState(null, '', `/r/${a.id}`);
       text.textContent = a.isNew ? 'Saved. This page is now public.' : 'These results were already saved.';
-      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me));
+      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), pictures(a.id));
     } catch (e) {
       text.textContent = `Not saved: ${e instanceof TypeError ? 'the server can not be reached.' : e.message}`;
       button.disabled = false; button.textContent = 'Try again';
     }
   };
-  show(r, bar);
+  show(code, r, bar);
 }
 
 async function saved(id) {
@@ -156,8 +197,8 @@ async function saved(id) {
     const res = await fetch(`/api/results/${encodeURIComponent(id)}`), a = await res.json();
     if (!res.ok) return message('Not found', a.error);
     const me = await whoAmI();
-    show(isReport(a.code) ? parse(a.code) : SpeedsysCode.decode(a.code), el('div', { className: 'card save' },
-      el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me)));
+    show(a.code, isReport(a.code) ? parse(a.code) : SpeedsysCode.decode(a.code), el('div', { className: 'card save' },
+      el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me), pictures(a.id)));
   } catch { message('This does not work right now', 'The result could not be loaded. Try again later.'); }
 }
 
@@ -190,6 +231,8 @@ function home() {
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
       card('With a network card', 2, el('p', {}, 'Load the packet driver and press ', key('W'), ' in SPEEDSYS. It sends the results here, where they are public. The IP address is saved too, but not shown to others.')),
       card('With a text report', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose the .TXT file that ', key('R'), ' in SPEEDSYS wrote, from 4.78 or newer. You see it here first. Serial numbers, names and comments in it are not sent.')), file, wrong),
+      card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 100, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
+        el('p', {}, el('a', { href: '/charts' }, 'Charts of the averages'))),
       card('By name', 4, find),
       card('With the code', 3, el('p', {}, el('label', { htmlFor: 'code' }, 'Paste the code or the whole address:')), box, bad, go)));
 }

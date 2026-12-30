@@ -29,6 +29,31 @@ Of a report without a code only the lines known to `report.js` are saved. Serial
 the computer's and the user's name, comments and the date never leave the browser. Old browsers send the whole
 file, and the server drops the rest. The layout was checked with reports from 4.78 and 4.80.
 
+## The displays of a result
+
+- **Screen**: SPEEDSYS's graphics screen, 640 x 480, drawn as SVG (`public/screen.js`).
+- **Report**: the text report as DOS shows it (`public/text.js`), made from the code. What a code doesn't have,
+  like the test's date or the names of PCI devices, is left out.
+- **Compare**: where each number is among the newest 2,000 results, and the averages of the same processor, chipset, drive and
+  controller (`public/compare.js`). Works before submitting too, and saves nothing.
+- **Phone**: the easy one with one column. Only offered on small screens, where it comes first.
+
+Old browsers get the simple page.
+
+## Pictures
+
+`/r/ID.png` is the graphics screen, dot for dot with SPEEDSYS's own letters; `/r/ID-small.png` is a banner of 468 x 60. The result's
+page has the codes to post them on message boards ("Post it on a message board"), and links to a result show the large
+one in chats that make previews. `src/picture.js` draws them for each request; browsers keep them for an hour.
+
+## Search and charts
+
+`/search` finds results by processor, chipset, drive controller, drive, mainboard, video card or any words;
+`/charts` shows the averages. Both are the same in every browser. They use the table `facts`, which `src/search.js` fills from the
+codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` changes. Tests under Windows or in V86 mode
+are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
+2026-12-29 18:22 don't, so for them all disk controllers of the board are listed.
+
 ## Names and logins
 
 | Who gives a name | What happens |
@@ -102,9 +127,13 @@ or in PowerShell without Node.js:
 | `src/plain.js` | The simple pages for old browsers |
 | `src/login.js` | Logins: passwords, Google, Microsoft, Apple, GitHub, cookies, names of accounts |
 | `src/common.js` | What the others share |
+| `src/search.js` | Search, charts, comparing |
+| `public/controllers.js` | Names of PCI disk controllers, made by `tools/controllers.mjs` |
+| `src/picture.js` | The PNG pictures |
+| `src/font.js` | SPEEDSYS's letters, made by `tools/font.mjs` |
 | `src/admin.js` | The page to hide and delete results, remove names, and see IP addresses and browsers |
 | `src/schema.sql` | The database |
-| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs, `report.js` reads text reports, `password.js` has the password forms, `name.js` checks names |
+| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars, `report.js` reads text reports, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
 | `local.mjs`, `start.cmd` | Runs it all here, in place of Cloudflare |
 | `wrangler.jsonc` | Cloudflare's settings |
@@ -202,7 +231,6 @@ every request, and it makes all the pages and saves what `W` sends.
 
 ## For later
 
-- A list with filters, and comparing two results. The codes hold everything, so
-  results saved now will be in them.
+- Comparing two results side by side.
 - With `W`, SPEEDSYS could show a short code to claim the result with. That would be real proof
   of whose it is.

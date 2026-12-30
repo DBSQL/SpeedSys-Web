@@ -1,0 +1,87 @@
+/* The graduations at the bars: the processors and drives that SPEEDSYS compares with, with its
+ * values (PrintSravnenieCPU and PrintSravnenieHDD in nasm/avvlib.asm; QFB is Quantum Fireball).
+ * For each length of the scale: name, value, column and row of the label on wide screens, the same on narrow ones.
+ * Rows count from the top: two above the bar and two below, or three on narrow screens, where drives have
+ * no capacity. The places are SPEEDSYS's, except where its lines ran through labels. */
+export const WIDE = { columns: 60, lanes: 2 }, NARROW = { columns: 46, lanes: 3 };
+export const PROCESSORS = [
+  [700, [
+    ['386DX-40', 3, 2, 3, 2, 1],
+    ['i486DX2-50', 20, 4, 2, 3, 5],
+    ['Am5x86-133', 44, 6, 0, 4, 4],
+    ['Pentium-133', 100, 6, 1, 5, 3],
+    ['Cx6x86-233', 169, 16, 3, 5, 0],
+    ['P55C-233', 178, 17, 2, 13, 1],
+    ['P6-200', 206, 17, 0, 15, 2],
+    ['PentiumII-233', 273, 25, 0, 19, 5],
+    ['K6-2-266', 307, 28, 1, 21, 3],
+    ['PentiumII-300', 351, 31, 3, 24, 1],
+    ['Celeron-333', 383, 34, 2, 26, 2],
+    ['PentiumII-400', 464, 41, 0, 29, 4],
+    ['K6-III-500', 563, 49, 3, 31, 3],
+    ['Celeron-500', 582, 45, 1, 31, 0],
+    ['Athlon-600', 676, 49, 2, 35, 5],
+  ]],
+  [2800, [
+    ['Pentium-133', 100, 4, 3, 3, 5],
+    ['P55C-233', 178, 2, 1, 4, 4],
+    ['PentiumII-300', 351, 7, 2, 0, 0],
+    ['PentiumII-450', 518, 0, 0, 10, 1],
+    ['PentiumIII-600', 692, 14, 0, 13, 2],
+    ['Duron-600', 716, 17, 1, 5, 3],
+    ['Athlon-800', 966, 22, 3, 17, 5],
+    ['PentiumIII-933', 1084, 24, 2, 19, 4],
+    ['Celeron-1200', 1377, 30, 0, 24, 3],
+    ['Athlon-1400', 1669, 36, 1, 28, 0],
+    ['Pentium4-2400', 1884, 41, 3, 32, 2],
+    ['Athlon-2000', 2340, 44, 2, 28, 5],
+  ]],
+  [11200, [
+    ['K6-2-266', 307, 3, 0, 3, 0],
+    ['PentiumII-450', 518, 5, 3, 4, 5],
+    ['Celeron-1200', 1377, 9, 1, 7, 1],
+    ['Athlon-1400', 1669, 11, 2, 8, 2],
+  ]],
+];
+export const DRIVES = [
+  [350, [
+    ['SHD3062(115 MB)', 3, 1, 0, 2, 2],
+    ['ST3491(407 MB)', 16, 3, 1, 4, 5],
+    ['PLS31274A(1.18 GB)', 56, 11, 3, 9, 3],
+    ['ST32122A(1.96 GB)', 92, 15, 2, 13, 1],
+    ['WDCAC31600H(1.51 GB)', 100, 18, 0, 14, 2],
+    ['MPA3026ATU(2.43 GB)', 141, 23, 1, 20, 5],
+    ['QFB SE3.2A(3.00 GB)', 200, 35, 3, 27, 2],
+    ['QFB EL5.1A(4.76 GB)', 214, 37, 2, 28, 4],
+    ['QFB EX3.2A(3 GB)', 256, 42, 0, 35, 3],
+    ['QFB lct15 07', 308, 47, 1, 30, 1],
+  ]],
+  [1400, [
+    ['WDCAC31600H(1.51 GB)', 100, 2, 0, 5, 4],
+    ['QFB EL5.1A(4.76 GB)', 214, 11, 1, 1, 1],
+    ['MPE3064AT(6.04 GB)', 360, 0, 2, 13, 3],
+    ['QFB lct10(13.99 GB)', 440, 3, 3, 10, 0],
+    ['Maxtor 90651U2(6.00 GB)', 547, 24, 3, 18, 2],
+    ['QFB LM(9.57 GB)', 692, 30, 2, 24, 5],
+    ['IBM DTLA 307030(28.63 GB)', 788, 34, 0, 27, 4],
+    ['Maxtor D740X(37.28 GB)', 950, 36, 1, 32, 3],
+  ]],
+  [2800, [
+    ['QFB SE3.2A', 200, 1, 0, 5, 2],
+    ['MPE3064AT', 360, 10, 3, 7, 5],
+    ['QFB lct10', 440, 11, 1, 9, 4],
+    ['IBM DTLA 307030', 788, 18, 2, 11, 3],
+    ['Maxtor D740X', 950, 21, 0, 17, 2],
+  ]],
+];
+
+/* Where a value is on the bar, in columns. The bar has a little room at both ends. */
+export const place = (v, end, columns) => (4 + Math.min(v / end, 1) * 350) / 358 * columns;
+/* The scale for a value: SPEEDSYS changes at 335 of its 350 dots. Beyond the last one the bar is full. */
+export function scale(sets, v) {
+  const [end, marks] = sets.find(([e]) => v < e * 335 / 350) || sets.at(-1);
+  return { end, marks };
+}
+/* The labels for one of the two sizes: text, value, place of the line, column, row */
+export const labels = ({ end, marks }, { columns, lanes }) => marks.map(([name, value, x, row, nx, nrow]) => lanes === 2
+  ? { name, value, at: place(value, end, columns), x, row } : { name: name.replace(/\(.*/, ''), value, at: place(value, end, columns), x: nx, row: nrow });

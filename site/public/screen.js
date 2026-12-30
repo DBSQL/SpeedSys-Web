@@ -45,7 +45,7 @@ export function screen(r, address = '', make = svg) {
     ...line('Emulator', val('Emulator')), ...line('MB Cache', val('MB Cache')), ...line('Memory size', has(r.memoryMB) && `${r.memoryMB} MB`),
     ...line(bus || buses.map(b => b[0]).join('/'), bus ? val(bus) : buses.length && `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`), ...line('Memory manager'.slice(0, 13), r.v86 && 'V86 mode, may slow the tests'),
   ], [
-    ...line(r.videoName && !has(r.videoPci) ? 'VESA OEM' : 'Video', videoCard(r)), ...line('VESA memory', videoMemory(r)), ...videoWrites(r).flatMap(([mode, v]) => line(`VGA mode ${mode}`, `${(v / 1024).toFixed(v < 102400 ? 1 : 0)} MB/s`)),
+    ...line(r.videoName && !has(r.videoPci) ? 'VESA OEM' : 'Video', videoCard(r)), ...line('VESA memory', videoMemory(r)), ...videoWrites(r).flatMap(([mode, v]) => line(`VGA mode ${mode}`, kbs(v))),
   ], drives ? drives.flatMap((c, i) => [...line(`Storage Ctl${i + 1}`, c.name), ...c.drives.flatMap(x => line(x.label, (x.size ? x.size.padEnd(11) + x.text : x.text).trim() || 'Unknown', 'white', '', '', 13, x.extra ? 'yellow' : 'white'))]) : [
     ...line('Storage Ctl1', controller(r)), ...line('Hard drive', d && `${(d.sizeMB ? mb(d.sizeMB) : 'found').padEnd(11)}${d.model || ''}`.trim()),
   ], [

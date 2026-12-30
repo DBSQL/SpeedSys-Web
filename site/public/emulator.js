@@ -2,6 +2,8 @@
  * the machine shows), the sender (said), and the admin page (ruling: 1 yes, 0 no, null nothing), which
  * overrules both. When nobody says so there is no tag, and no page may call that a real PC. */
 export const ASK_EMULATED = 'This ran in an emulator or virtual machine';
+/* Before submitting, only the sender of a possibly emulated result is asked: otherwise the answer is known, or not in doubt */
+export const suspected = r => Boolean(r.emulator) && !r.emulator.certain;
 
 /* The result as it is shown: with r.emulator null or { name, certain, by }, by: 'sender', 'admin' or nothing */
 export function judged(r, { said, ruling } = {}) {

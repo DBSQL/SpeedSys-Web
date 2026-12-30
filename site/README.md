@@ -82,7 +82,7 @@ A result can have a tag, on its page, in the lists, the search and the pictures:
 |---|---|
 | Emulated (86Box) | The machine showed it: `r.emulator` of the decoder, or the line `Emulator` of a text report |
 | Possibly emulated | Only a guess from the memory timing |
-| Emulated, says the submitter | The box "This ran in an emulator or virtual machine" at submitting. A result's owner can add it by submitting the same code again; only the admin page can remove it. For others with the same code the box does nothing |
+| Emulated, says the submitter | The box "This ran in an emulator or virtual machine" at submitting, which is only there for possibly emulated results. The owner of such a result can add it by submitting the same code again; only the admin page can remove it. For others with the same code the box does nothing |
 | Emulated | Marked on the admin page |
 
 What the machine showed goes before what the sender says, and the sender before a guess. The admin page overrules all: "Mark as emulated",

@@ -6,7 +6,7 @@
 import './speedsys-code.js';
 import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
-import { ASK_EMULATED, judged } from './emulator.js';
+import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
@@ -134,8 +134,8 @@ function claim(id, me, ask, typed, label) {
   return form;
 }
 
-/* The box to say that it was an emulator, before submitting */
-const emulated = () => { const box = el('input', { type: 'checkbox' }); return { box, all: el('p', {}, el('label', {}, box, ` ${ASK_EMULATED}`)) }; };
+/* The box to say that it was an emulator, before submitting, or null */
+const emulated = r => { if (!suspected(r)) return null; const box = el('input', { type: 'checkbox' }); return { box, all: el('p', {}, el('label', {}, box, ` ${ASK_EMULATED}`)) }; };
 
 async function person(text) {
   let page = 0, body;
@@ -191,17 +191,18 @@ async function dots(file) {
   return fromColors(pen.getImageData(0, 0, canvas.width, canvas.height).data, width, height);
 }
 function unsaved(code, r) {
-  const button = el('button', { type: 'button', className: 'main' }, 'Submit'), text = el('p', { role: 'status' }, NOTICE), said = emulated();
-  const bar = el('div', { className: 'card save' }, text, said.all, button);
+  const button = el('button', { type: 'button', className: 'main' }, 'Submit'), text = el('p', { role: 'status' }, NOTICE), said = emulated(r);
+  const bar = el('div', { className: 'card save' }, text, ...(said ? [said.all] : []), button);
   button.onclick = async () => {
     button.disabled = true; text.textContent = 'Sending...';
     try {
-      const me = await whoAmI(), res = await fetch(`/api/results${said.box.checked ? '?emulated=1' : ''}`, { method: 'POST', body: code }), a = await res.json();
+      const me = await whoAmI(), res = await fetch(`/api/results${said && said.box.checked ? '?emulated=1' : ''}`, { method: 'POST', body: code }), a = await res.json();
       if (!res.ok) throw new Error(a.error);
       history.replaceState(null, '', `/r/${a.id}`);
       text.textContent = a.isNew ? 'Saved. This page is now public.' : 'These results were already saved.';
       show(code, judged(r, a), bar);   /* with what the sender said */
-      said.all.remove(); button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), pictures(a.id));
+      if (said) said.all.remove();
+      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), pictures(a.id));
     } catch (e) {
       text.textContent = `Not saved: ${e instanceof TypeError ? 'the server can not be reached.' : e.message}`;
       button.disabled = false; button.textContent = 'Try again';

@@ -107,7 +107,7 @@ export function notes(r) {
       ...row('Storage Ctrl', controller(r)), ...emu,
       ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o) + (o.name && !o.video ? `, ${o.name}` : '')]),
       ...row('SYS BIOS', r.systemBios && has(r.systemBios.ns) && rom(r.systemBios)),
-      ...videoWrites(r).map(([mode, v]) => [`VGA mode ${mode}`, `${n(v / 1024, 2)} MB/s, 32 bits`]),
+      ...videoWrites(r).map(([mode, v]) => [`VGA mode ${mode}`, `${kbs(v)}, 32 bits`]),
     ],
     drive: [
       ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns${pio(a.registerPio)}`),

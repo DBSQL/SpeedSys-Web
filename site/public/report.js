@@ -116,8 +116,8 @@ export function parse(text, find) {
       return { vendor, device, revision, subVendor: has ? sub.slice(4) : null, subDevice: has ? sub.slice(0, 4) : null };
     }),
   };
-  /* Writes of 32 bits to video memory in KB/s, as in a code: the last of the three speeds */
-  const wrote = ['13h', 'X', '101h'].map(mode => { const v = num(more(`VGA mode ${mode}`), /(\d+(?:\.\d+)?) MB\/s/); return v ? Math.round(v * 1024) : null; });
+  /* Writes of 32 bits to video memory in KB/s, as in a code: the last of the three speeds, in KB/s or MB/s */
+  const wrote = ['13h', 'X', '101h'].map(mode => { const m = /(\d+(?:\.\d+)?) ([KM])B\/s/.exec(more(`VGA mode ${mode}`) || ''); return m && +m[1] ? Math.round(m[1] * (m[2] === 'M' ? 1024 : 1)) : null; });
   if (wrote.some(Boolean)) r.video = { mode13h: wrote[0], modeX: wrote[1], mode101h: wrote[2] };
   for (const [section, mmx] of [['memory', ''], ['mmx', 'MMX']]) {
     const rows = out.filter(l => l[0] === section && l[1]).map(l => [l[1], l[2].match(/[\d.]+/g).map(Number)]), ram = rows.find(x => x[0] === 'Memory');

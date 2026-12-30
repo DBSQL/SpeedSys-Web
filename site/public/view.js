@@ -4,7 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
-import { VENDORS, clock, controller, module, steps, storage, tenths, videoCard, videoMemory, videoWrites } from './text.js';
+import { VENDORS, clock, controller, kbs, module, steps, storage, tenths, videoCard, videoMemory, videoWrites } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -63,7 +63,7 @@ export function views(kit) {
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], r.isa.mhz !== null && ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
       ['PCI clock', clock(r.pciBus)], ['AGP clock', clock(r.agpBus)],
       ['Storage controller', controller(r)], ['Video', videoCard(r)], ['Video memory', videoMemory(r)],
-      ...videoWrites(r).map(([mode, v]) => [`VGA ${mode} write`, `${fmt(v / 1024, 2)} MB/s`]),
+      ...videoWrites(r).map(([mode, v]) => [`VGA ${mode} write`, kbs(v)]),
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));
   }

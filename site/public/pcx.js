@@ -149,7 +149,7 @@ export function split(label, value) {
     const names = buses[1].split('/'), clocks = value.replace(/ MHz$/, '').split(/ ?\/ ?/);
     return names.length === clocks.length && clocks.every(c => /^~?\d+\.\d+$/.test(c)) ? names.map((n, i) => [`${n} bus clock`, `${clocks[i]} MHz`]) : [];
   }
-  if (/^VGA mode (13h|X|101h)$/.test(label) && /^\d+(\.\d)? MB\/s$/.test(value)) return [[label, `${value}, 32 bits`]];
+  if (/^VGA mode (13h|X|101h)$/.test(label) && /^\d+((\.\d)? MB| KB)\/s$/.test(value)) return [[label, `${value}, 32 bits`]];
   if (label === 'Storage Ctl1') return value === 'Unknown' ? [] : [['Storage Ctrl', value]];
   const rom = /^(VGA BIOS|SYS BIOS|Opt ROM\d)$/.test(label) && /^([0-9A-F]{4},[\d.]+KB)(?:, ?(\d+ns))?(?: (.+))?$/.exec(value);
   if (rom) return [[label.startsWith('Opt') ? 'Option ROM' : label, rom.slice(1).filter(Boolean).join(',').replace(/,([^,]*)$/, rom[3] ? ', $1' : ',$1')]];

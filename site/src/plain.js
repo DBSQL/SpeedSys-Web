@@ -3,7 +3,7 @@
  * work over plain HTTP. Newer browsers run result.js, which replaces <main>. */
 import { FOUND, NUMBERS, TEXTS } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
-import { ASK_EMULATED } from '../public/emulator.js';
+import { ASK_EMULATED, suspected } from '../public/emulator.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
 /* Finished HTML; everything else is text and gets escaped */
@@ -70,7 +70,7 @@ function result(r, before, head = '') {
   return page(`${v.name} - ${TITLE}`, `${before}<h1>${esc(v.name)}</h1>\n<p>${esc(v.line)}</p>\n${v.warning ? `<p><font color="#ffff55">${esc(v.warning)}</font></p>\n` : ''}${put([v.left[0], v.left[1], v.right, v.left.slice(2)])}`, 200, true, head);
 }
 export const unsaved = (code, r) => result(r, `<form method="post" action="/save"><p>${esc(NOTICE)}</p>
-<input type="hidden" name="code" value="${esc(code)}"><p>${check(false)}</p><input type="submit" value="Submit"></form>\n`);
+<input type="hidden" name="code" value="${esc(code)}">${suspected(r) ? `<p>${check(false)}</p>` : ''}<input type="submit" value="Submit"></form>\n`);
 const check = on => `<input type="checkbox" name="emulated" value="1"${on ? ' checked' : ''}> ${esc(ASK_EMULATED)}`;
 const field = (n, value) => `<input type="hidden" name="${n}" value="${esc(value)}">`;
 const input = '<input type="text" name="name" size="30" maxlength="30">';

@@ -479,7 +479,9 @@ group('emulators', async () => {
   await admin({ id: told.id, do: 'unmark' }); ok('admin: over the sender', !(await go('/r/' + told.id)).text.includes(word));
 
   /* the simple pages */
-  t = (await go('/show', form({ code: codes['e_86box.txt'] }))).text; ok('simple page before submitting', t.includes(sure) && t.includes('type="checkbox" name="emulated"'));
+  t = (await go('/show', form({ code: codes['e_86box.txt'] }))).text; ok('simple page before submitting: known, no question', t.includes(sure) && t.includes('value="Submit"') && !t.includes('type="checkbox"'));
+  t = (await go('/show', form({ code: codes['e_maybe.txt'] }))).text; ok('simple page before submitting: suspected, a question', t.includes('type="checkbox" name="emulated"') && !t.includes('checked'));
+  t = (await go('/show', form({ code: machine({ index: 40 }) }))).text; ok('simple page before submitting: no sign, no question', !/mulated/.test(t.replace(/<form[^]*?<\/form>/g, '')) && t.includes('value="Submit"') && !t.includes('type="checkbox"'));
   t = await go('/save', form({ code: machine({ index: 60, chipset: 'OLD' }), emulated: '1' })); ok('its box', (await go(t.to)).text.includes(word));
 
   /* reports without a code */
@@ -563,18 +565,22 @@ group('limit', async ({ dos }) => {
     for (const [k, v] of Object.entries(o.screen || {})) ok(`${what}, screen: ${k}`, drawn(r)(k) === (v && ': ' + v), drawn(r)(k));
     ok(`${what}: nothing odd`, !/undefined|null|NaN|\[object|not found, read|not measured|<PIO|slower than/.test(shown(r) + JSON.stringify(page(r))) && shown(r).split('\n').every(l => l.length <= 80), shown(r)); };
   const no = undefined;
-  want('format 2', decode(format2()), { page: { 'ISA clock': '8.33 MHz', '8-bit ISA read': '825 ns', 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', 'VGA X write': '7.42 MB/s', 'VGA 101h write': '14 MB/s', 'Register speed': 'PIO 0 estimate' },
-    text: { 'ISA bus clock': '8.33 MHz (120 ns)', 'PCI bus clock': '33.33 MHz', 'AGP bus clock': '~66.67 MHz', 'VGA mode 13h': '7.43 MB/s, 32 bits', 'VGA mode 101h': '14.00 MB/s, 32 bits', 'ATA registers': '2000 ns, ~PIO 0' },
-    screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA mode 13h': '7.4 MB/s', 'VGA mode X': '7.4 MB/s', 'VGA mode 101h': '14.0 MB/s', 'ISA bus clock': null, 'PCI bus clock': null } });
-  want('an LPC board', decode(format2({ isa: 0, isaRead: 0, agp: 0, agpGuess: 0, video: [120000, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': '33.33 MHz', 'AGP clock': no, 'VGA 13h write': '117.19 MB/s', 'VGA X write': no },
-    text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': '33.33 MHz', 'AGP bus clock': no, 'VGA mode X': no }, screen: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '117 MB/s', 'VGA mode X': null, 'ISA bus clock': null } });
+  want('format 2', decode(format2()), { page: { 'ISA clock': '8.33 MHz', '8-bit ISA read': '825 ns', 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7608 KB/s', 'VGA X write': '7600 KB/s', 'VGA 101h write': '14.0 MB/s', 'Register speed': 'PIO 0 estimate' },
+    text: { 'ISA bus clock': '8.33 MHz (120 ns)', 'PCI bus clock': '33.33 MHz', 'AGP bus clock': '~66.67 MHz', 'VGA mode 13h': '7608 KB/s, 32 bits', 'VGA mode 101h': '14.0 MB/s, 32 bits', 'ATA registers': '2000 ns, ~PIO 0' },
+    screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA mode 13h': '7608 KB/s', 'VGA mode X': '7600 KB/s', 'VGA mode 101h': '14.0 MB/s', 'ISA bus clock': null, 'PCI bus clock': null } });
+  want('an LPC board', decode(format2({ isa: 0, isaRead: 0, agp: 0, agpGuess: 0, video: [120000, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': '33.33 MHz', 'AGP clock': no, 'VGA 13h write': '117.2 MB/s', 'VGA X write': no },
+    text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': '33.33 MHz', 'AGP bus clock': no, 'VGA mode X': no }, screen: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '117.2 MB/s', 'VGA mode X': null, 'ISA bus clock': null } });
   want('no bus found', decode(format2({ isa: 0, pci: 0, agp: 0, agpGuess: 0, video: [0, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': no, 'VGA 13h write': no }, text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': no }, screen: { 'ISA bus clock': null, 'VGA mode 13h': null } });
   { const r = decode(codes['n_81.txt']); ok('format 1: no new values', r.pciBus === null && r.video === null && !/VGA mode|PCI bus/.test(shown(r))); }
 
   const with_ = l => parse(clean(report().replace('End of report', () => `Additional Tests\n\n${l}\n\nEnd of report`)));
   const fresh = with_('ISA bus clock     : 8.33 MHz (120 ns)\nPCI bus clock     : 33.33 MHz\nAGP bus clock     : ~66.67 MHz\nISA 8-bit read    : 825 ns\nVGA mode 13h      : 6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits\nVGA mode X        : 6.30 / 7.00 / 7.42 MB/s, 8/16/32 bits\nVGA mode 101h     : 12.00 / 13.00 / 14.00 MB/s, 8/16/32 bits');
   ok('a report: values', JSON.stringify([fresh.isa.mhz, fresh.pciBus, fresh.agpBus, fresh.video]) === '[8.33,{"mhz":33.33,"estimated":false},{"mhz":66.67,"estimated":true},{"mode13h":7608,"modeX":7598,"mode101h":14336}]', JSON.stringify([fresh.pciBus, fresh.agpBus, fresh.video]));
-  want('a report', fresh, { page: { 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', Video: 'Video M6' }, text: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits', Video: 'Video M6' }, screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', Video: 'Video M6', 'VGA mode 13h': '7.4 MB/s', 'VGA mode 101h': '14.0 MB/s' } });
+  want('a report', fresh, { page: { 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7608 KB/s', Video: 'Video M6' }, text: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits', Video: 'Video M6' }, screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', Video: 'Video M6', 'VGA mode 13h': '7608 KB/s', 'VGA mode 101h': '14.0 MB/s' } });
+  const both = with_('VGA mode 13h      : 6477 / 7194 / 7609 KB/s, 8/16/32 bits\nVGA mode X        : 960 / 970 / 9999 KB/s, 8/16/32 bits\nVGA mode 101h     : 6.3 / 12.6 / 14.0 MB/s, 8/16/32 bits');
+  ok('a report: both units', JSON.stringify(both.video) === '{"mode13h":7609,"modeX":9999,"mode101h":14336}', JSON.stringify(both.video));
+  want('a report with both units', both, { page: { 'VGA 13h write': '7609 KB/s', 'VGA 101h write': '14.0 MB/s' }, text: { 'VGA mode 13h': '6477 / 7194 / 7609 KB/s, 8/16/32 bits', 'VGA mode 101h': '6.3 / 12.6 / 14.0 MB/s, 8/16/32 bits' }, screen: { 'VGA mode 13h': '7609 KB/s', 'VGA mode X': '9999 KB/s', 'VGA mode 101h': '14.0 MB/s' } });
+  want('the limit of KB/s', decode(format2({ video: [9999, 10000, 153600] })), { screen: { 'VGA mode 13h': '9999 KB/s', 'VGA mode X': '9.8 MB/s', 'VGA mode 101h': '150.0 MB/s' } });
   for (const how of ['not measured', 'not found']) want(`ISA ${how}`, with_(`ISA bus clock     : ${how}, read 825 ns\nMB Cache          : 256KB`), { page: { 'ISA clock': no, '8-bit ISA read': no }, text: { 'ISA bus clock': no, 'MB Cache': '256KB' }, screen: { 'ISA bus clock': null, 'MB Cache': '256KB' } });
   want('an old PIO estimate', with_('ATA registers     : 1200 ns, <PIO 0'), { text: { 'ATA registers': '1200 ns, ~PIO 0' } });
   ok('the video card is found, speeds are not', factsOf(fresh).video === 'VIDEO M6' && factsOf(decode(format2())).video === '');
@@ -643,6 +649,7 @@ group('limit', async ({ dos }) => {
 
   const pic = (k, v) => split(k, v).map(l => l.join(' : ')).join(' | ');
   ok('picture: a video mode', pic('VGA mode 13h', '24.9 MB/s') === 'VGA mode 13h : 24.9 MB/s, 32 bits' && pic('VGA mode X', '117 MB/s') === 'VGA mode X : 117 MB/s, 32 bits');
+  ok('picture: a video mode in KB/s', pic('VGA mode 13h', '7609 KB/s') === 'VGA mode 13h : 7609 KB/s, 32 bits' && pic('VGA mode 101h', '117.2 MB/s') === 'VGA mode 101h : 117.2 MB/s, 32 bits');
   ok('picture: the first controller', pic('Storage Ctl1', 'VLB IDE') === 'Storage Ctrl : VLB IDE' && pic('Storage Ctl1', 'Unknown') === '');
   ok('picture: ROMs', pic('VGA BIOS', 'C000,32KB, 1175ns') === 'VGA BIOS : C000,32KB,1175ns' && pic('Opt ROM2', 'D000,16KB, 2046ns Adaptec BIOS:AHA1540') === 'Option ROM : D000,16KB,2046ns, Adaptec BIOS:AHA1540' && pic('SYS BIOS', 'F000,64KB') === 'SYS BIOS : F000,64KB' && pic('Opt ROM1', 'C800,8KB BusLogic Inc.') === 'Option ROM : C800,8KB, BusLogic Inc.');
   { const t = parse(clean(report().replace('End of report', () => 'Additional Tests\n\nUserROM           : C800,16KB,190ns, BusLogic Inc.\nOptionROM         : D000,16KB,39ns\n\nEnd of report')));
@@ -683,7 +690,7 @@ group('limit', async ({ dos }) => {
   for (const n of ['next17', 'next24']) if (existsSync(at(`pictures/${n}.pcx`))) {
     const raw = textOf(readFileSync(at(`pictures/${n}.txt`))), code = decode(codeIn(raw)), said = parse(clean(raw), emulator), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at(`pictures/${n}.pcx`)))))), emulator);
     whole(`${n}, code`, code); whole(`${n}, report`, said); whole(`${n}, picture`, seen);
-    const same = t => t.filter(l => !/^(Video|Opt ROM)/.test(l)).join('|').replace('(tm)', '').toUpperCase();   /* a code has no (tm) */
+    const same = t => t.filter(l => !/^(Video|Opt ROM)/.test(l)).join('|').replace('(tm)', '').replace(/(VGA mode \w+ : )(\d+) KB/g, (_, k, v) => `${k}${Math.round(v / 10)}`).toUpperCase();   /* a code has no (tm), these files have MB/s with one or two decimals */
     ok(`${n}: code, report and picture look the same`, same(text(code)) === same(text(said)) && same(text(code)) === same(text(seen)), [text(code), text(said), text(seen)].map(t => t.join('|')).join('\n'));
     const roms = r => text(r).filter(l => /^Opt ROM/.test(l)).join('|'); ok(`${n}: names of ROMs`, roms(said) === roms(seen) && /BusLogic Inc\.\|.* Adaptec BIOS:AHA1540$/.test(roms(seen)), roms(said) + roms(seen));
   }

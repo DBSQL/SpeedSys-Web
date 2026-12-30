@@ -13,9 +13,9 @@ export const textOf = bytes => Array.from(bytes, b => String.fromCharCode(b)).jo
 
 const SECTIONS = [['drives', /ATA\/ATAPI Device Information/, 'ATA/ATAPI Device Information'], ['mmx', /MMX\S* Cache\/Memory Benchmark/, 'MMX Cache/Memory Benchmark'],
   ['memory', /Cache\/Memory Benchmark/, 'Cache/Memory Benchmark'], ['modules', /Memory Modules Information/, 'Memory Modules Information'],
-  ['pci', /PCI\S* Device Information/, 'PCI Device Information'], ['more', /^Additional Tests/, 'Additional Tests'], ['skip', /Device Information/, '']];
+  ['pci', /PCI\S* Device Information/, 'PCI Device Information'], ['more', /^Additional Tests/, 'Additional Tests'], ['graph', /^Graphs from the picture/, 'Graphs from the picture'], ['skip', /Device Information/, '']];
 const LABELS = {
-  top: ['CPU is in V86 mode', 'Processor', 'Original CPU Clock', 'Frequency via TSC', 'External clock', 'CPUID (TFMS)', 'Feature', 'CPU Name String', 'L1 Cache size', 'L2 Cache size', 'L3 Cache size',
+  top: ['Picture', 'CPU is in V86 mode', 'Processor', 'Original CPU Clock', 'Frequency via TSC', 'External clock', 'CPUID (TFMS)', 'Feature', 'CPU Name String', 'L1 Cache size', 'L2 Cache size', 'L3 Cache size',
     'CPU speed index', 'Total memory size', 'Memory Bandwidth', 'PCI Video', 'AGP Video', 'Mainboard chipset', 'Mainboard model', 'BIOS vendor', 'OS version',
     'Hard drive 0', 'Hard drive 1', 'Hard drive 2', 'Hard drive 3', 'Hard drive 4', 'Hard drive 5', 'Hard drive 6', 'Hard drive 7'],
   disk: ['Model (PM)', 'Average/Max seek time', 'Random seek time', 'Track-to-track seek', 'Random access time', 'Linear verify speed', 'Min/Max verify speed',
@@ -25,6 +25,8 @@ const LABELS = {
   more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM',
     'ATA registers', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
 };
+const DRAWN = ['read', 'verify', 'write'], SPED = ['read', 'write', 'move'];
+LABELS.graph = [...DRAWN.map(k => `Drive ${k}`), ...['', ' MMX'].flatMap(x => SPED.map(k => `Memory ${k}${x}`)), 'Memory first block'];
 const bad = text => { throw new Error(text); };
 
 /* What to tell somebody whose code the decoder refuses; its own words are for programmers */
@@ -52,13 +54,13 @@ function lines(text) {
   let section = 'top', drive = false, end = false;
   for (const raw of text.slice(at.index + at[0].length).split(/\r\n|\r|\n/).slice(1)) {
     /* The frames and trees are not ASCII, or - + | after a conversion */
-    const l = raw.replace(/[^\x20-\x7e]/g, ' ').replace(/^[^A-Za-z0-9<[]+/, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const l = raw.replace(/[^\x20-\x7e]/g, ' ').replace(/^[^A-Za-z0-9<[]+/, '').replace(/\s+/g, ' ').trim().slice(0, section === 'graph' ? 600 : 120);
     if (/^End of report/.test(l)) { end = true; break; }
     const s = !l.includes(':') && SECTIONS.find(x => x[1].test(l));
     if (s) { section = s[0]; drive = false; if (s[2]) out.push([section, '', s[2]]); continue; }
     let m;
     if (section === 'memory' || section === 'mmx') {
-      if ((m = /^(Cache Level \d|Memory)(?: :)?((?: [\d.]+ MB\/s){3})/.exec(l.replace(/ ?[|+-] ?/g, ' ').replace(/ +/g, ' ')))) out.push([section, m[1], m[2].trim()]);
+      if ((m = /^(Cache Level \d|Memory)(?: :)?((?: [\d.]+ MB\/s){3}|(?: [\d.]+ MB\/s)$)/.exec(l.replace(/ ?[|+-] ?/g, ' ').replace(/ +/g, ' ')))) out.push([section, m[1], m[2].trim()]);
     } else if (section === 'pci') {
       if ((m = /VEN_[0-9A-F]{4}, DEV_[0-9A-F]{4}, REV_[0-9A-F]{2}(, SUBSYS_[0-9A-F]{8})?/.exec(l))) out.push([section, '', m[0]]);
     } else if (section === 'drives' && (m = /(Master|Slave)\W*<([^>]*)>\W*(.*)$/.exec(l))) {
@@ -95,14 +97,14 @@ export function parse(text, find) {
   const l1 = more('CPU L1 cache'), way = s => /\bWT\b/.test(s) ? 'write-through' : /\bWB\b/.test(s) ? 'write-back' : null;
   const cache = more('MB Cache'), access = more('Random access');
   const r = {
-    version: version + (beta ? `\u03b2${beta}` : ''), beta, unverified: true, windows: /windows/i.test(top('OS version')), v86: /^Yes/.test(top('CPU is in V86 mode')),
+    version: version + (beta ? `\u03b2${beta}` : ''), beta, unverified: true, picture: !!top('Picture'), windows: /windows/i.test(top('OS version')), v86: /^Yes/.test(top('CPU is in V86 mode')),
     cpu: { name: cpu[1], mhz: cpu[2] ? +cpu[2] : null, cpuid: (/^[0-9A-F]{4}\b/.exec(top('CPUID (TFMS)')) || [null])[0], features: (/^[0-9A-F]{8}(?=h)/.exec(top('Feature')) || [null])[0], cyrixDir: null,
       multiplier: num(more('CPU multiplier')) ?? num(top('External clock'), /x (\d+(?:\.\d+)?)/), multiplierAssumed: false, l1Mode: way(l1), bugs: [], benchmark: num(top('CPU speed index')) },
     memoryMB: size(top('Total memory size')) / 1024 || null, cacheKB: [size(top('L1 Cache size')) ?? size(l1), size(top('L2 Cache size')), size(top('L3 Cache size'))],
     memoryBandwidth: num(top('Memory Bandwidth')), bios: bios[1], biosDate: bios[2] || '', board: top('Mainboard model'), chipset: top('Mainboard chipset'), os: top('OS version'),
     storage: more('Storage Ctrl') || more('VLB IDE'), video: top('AGP Video') || top('PCI Video'),
-    isa: { mhz: num(more('ISA bus clock')), ns: null, readNs: num(more('ISA 8-bit read')) },
-    mbCache: cache ? { kb: size(cache) || 0, mode: way(cache), l1Ns: num(access, /L1 ([\d.]+) ns/), ns: num(access, /MB Cache ([\d.]+) ns/), ramNs: num(access, /RAM ([\d.]+) ns/) } : null,
+    isa: { mhz: num(more('ISA bus clock'), /([\d.]+) MHz/), ns: null, readNs: num(more('ISA 8-bit read')) ?? num(more('ISA bus clock'), /read ([\d.]+) ns/) },
+    mbCache: cache ? { kb: size(cache) || 0, mode: way(cache), l1Ns: num(access, /L1 ([\d.]+) ns/), ns: num(access, /MB Cache ([\d.]+) ns/) ?? num(cache, /\(([\d.]+)ns\//), ramNs: num(access, /RAM ([\d.]+) ns/) ?? num(cache, /\/([\d.]+)ns\)/) } : null,
     memory: null, disk: disk(), modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [l[1], l[2]]),
     pci: out.filter(l => l[0] === 'pci' && l[2].startsWith('VEN_')).map(([, , l]) => {
       const [, vendor, device, revision, sub] = /VEN_(.{4}), DEV_(.{4}), REV_(.{2})(?:, SUBSYS_(.{8}))?/.exec(l), has = sub && sub !== '00000000';
@@ -113,9 +115,20 @@ export function parse(text, find) {
     const rows = out.filter(l => l[0] === section && l[1]).map(l => [l[1], l[2].match(/[\d.]+/g).map(Number)]), ram = rows.find(x => x[0] === 'Memory');
     if (!ram) continue;
     r.memory ||= { levels: rows.filter(x => x !== ram).map(x => +x[0].slice(12)) };
+    /* A picture only has the averages */
+    if (ram[1].length === 1) { r.memory[mmx ? 'averageMMX' : 'average'] = { cache: rows.filter(x => x !== ram).map(x => x[1][0]), memory: ram[1][0] }; continue; }
     ['read', 'write', 'move'].forEach((kind, i) => { r.memory[kind + mmx] = { cache: r.memory.levels.map(n => (rows.find(x => x[0] === `Cache Level ${n}`) || [0, []])[1][i] ?? null), memory: ram[1][i] }; });
   }
-  if (r.memory && !r.memory.read) r.memory = null;
+  if (r.memory && !r.memory.read && !r.memory.average && !r.memory.averageMMX) r.memory = null;
+  if (r.picture) {
+    const graph = k => { const v = get('graph', k); return /^\d+(\.\d+)?( \d+(\.\d+)?){9,99}$/.test(v) ? v.split(' ').map(Number) : null; };
+    for (const k of DRAWN) if (r.disk) r.disk[k].graph = graph(`Drive ${k}`);
+    const first = num(get('graph', 'Memory first block'));
+    if (first && r.memory) for (const x of ['', ' MMX']) for (const k of SPED) {
+      const points = graph(`Memory ${k}${x}`);
+      if (points && points.length === 41) { r.memory.blockKB = points.map((_, i) => first * 2 ** (i / 4)); r.memory[k + x.trim()] = { points, max: Math.max(...points), cache: [], memory: null }; }
+    }
+  }
   for (const [section, k, v] of out) {
     if (section !== 'modules') continue;
     if (/^<Slot/.test(v) && !k) r.modules.push({ type: null, sizeMB: null, cycleNs: null, part: '', by: '' });

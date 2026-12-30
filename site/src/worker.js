@@ -42,6 +42,7 @@ import { large, small } from './picture.js';
 import * as plain from './plain.js';
 import { judged } from '../public/emulator.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from '../public/report.js';
+import { isPcx } from '../public/pcx.js';
 
 const MAX_CODE = 2500;      /* characters; real codes have 550 to 800 */
 const MAX_TEXT = 65536;     /* bytes of what is sent; text reports have up to about 15000 */
@@ -240,7 +241,8 @@ async function upload(request, type) {
   const body = await limited(request, MAX_TEXT);
   try { file = (await new Response(body, { headers: { 'Content-Type': type } }).formData()).get('report'); } catch { /* not a form */ }
   if (!file || typeof file === 'string' || !file.size) throw new Refused(400, 'Choose a file first.');
-  const text = textOf(new Uint8Array(await file.arrayBuffer()));
+  const bytes = new Uint8Array(await file.arrayBuffer()), text = textOf(bytes);
+  if (isPcx(bytes)) throw new Refused(400, 'Pictures of the screen need a newer browser. Choose the text report here.');
   if (!isReport(text)) throw new Refused(400, 'This is not a text report from SPEEDSYS. Its name ends in .TXT.');
   return new Map([['code', text]]);
 }
@@ -281,7 +283,7 @@ function bare(text) {
 async function save(request, env, text, source, me = null, said = false) {
   if (!(await env.SAVE_LIMIT.limit({ key: visitor(request) })).success) throw new Refused(429, 'Too many results at once. Wait a minute.');
   const code = sent(text), r = decoded(code);
-  if (r.unverified) source = 'report';
+  if (r.unverified) source = r.picture ? 'picture' : 'report';
 
   const id = await idOf(code), old = await env.DB.prepare('SELECT code, name, claim, owner, hidden, said, ruling FROM results WHERE id = ?').bind(id).first();
   if (old) {

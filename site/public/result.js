@@ -1,5 +1,5 @@
 /* Shows one result: from the part after # (a QR code; nothing is sent) or after ?,
- * from a text report (read here, so its private lines are never sent),
+ * from a text report or a picture of the screen (read here, so only their values are sent),
  * or a saved one at /r/ID, or the list of a name at /u/NAME. It replaces the simple
  * page the server sent, which stays in browsers too old for modules. The texts in a
  * result come from outside, so they only ever go through el(), which sets them as text. */
@@ -7,6 +7,7 @@ import './speedsys-code.js';
 import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
 import { ASK_EMULATED, judged } from './emulator.js';
+import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from './report.js';
@@ -192,6 +193,14 @@ function fromReport(text) {
   unsaved(kept, parse(kept, SpeedsysCode.emulator));
   scrollTo(0, 0);
 }
+/* The dots of a picture that the browser can open itself */
+async function dots(file) {
+  let map;
+  try { map = await createImageBitmap(file); } catch { throw new Error('This picture can not be opened'); }
+  const { width, height } = map, canvas = el('canvas', { width: Math.min(width, 640), height: Math.min(height, 480) }), pen = canvas.getContext('2d');
+  pen.drawImage(map, 0, 0);
+  return fromColors(pen.getImageData(0, 0, canvas.width, canvas.height).data, width, height);
+}
 function unsaved(code, r) {
   const button = el('button', { type: 'button', className: 'main' }, 'Submit'), text = el('p', { role: 'status' }, NOTICE), said = emulated(false);
   const bar = el('div', { className: 'card save' }, text, said.all, button);
@@ -225,17 +234,20 @@ async function saved(id) {
 function home() {
   document.getElementById('version').textContent = '';
   document.title = 'SPEEDSYS results';
-  const file = el('input', { type: 'file', id: 'file', accept: '.txt,text/plain' }), wrong = el('p', { role: 'alert' });
+  const file = el('input', { type: 'file', id: 'file', accept: '.txt,.pcx,.png,text/plain' }), wrong = el('p', { role: 'alert' });
   file.onchange = async () => {
     const f = file.files[0];
     wrong.textContent = '';
     if (f) try {
-      if (f.size > 65536) throw new Error('This file is too long for a text report');
-      const text = textOf(new Uint8Array(await f.arrayBuffer()));
-      if (!isReport(text)) throw new Error('This is not a text report from SPEEDSYS. Its name ends in .TXT');
+      if (f.size > 4e6) throw new Error('This file is too long for a text report or a picture of SPEEDSYS');
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (isPcx(bytes)) { fromReport(fromPicture(unpack(bytes))); return; }
+      if (/^image\//.test(f.type)) { fromReport(fromPicture(await dots(f))); return; }
+      const text = textOf(bytes);
+      if (!isReport(text)) throw new Error('This is not a text report or a picture from SPEEDSYS. Their names end in .TXT and .PCX');
       fromReport(text);
     } catch (e) { wrong.textContent = `${e.message}.`; }
-    file.value = '';
+    finally { file.value = ''; }
   };
   const who = el('input', { id: 'who', maxLength: 30, spellcheck: false });
   const find = el('form', {}, el('p', {}, el('label', { htmlFor: 'who' }, 'All results sent under a name:')), el('div', { className: 'ask' }, who, el('button', { type: 'submit' }, 'Find')));
@@ -244,7 +256,7 @@ function home() {
     el('p', {}, 'SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.'),
     el('div', { className: 'two home' },
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
-      card('With a text report', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose the .TXT file that ', key('R'), ' in SPEEDSYS wrote, from 4.78 or newer. You see it here first. Serial numbers, names and comments in it are not sent.')), file, wrong),
+      card('With a file', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong),
       card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 100, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
         el('p', {}, el('a', { href: '/search' }, 'View all results'))),
       card('By name', 4, find)));

@@ -4,7 +4,7 @@
 import { screen } from '../public/screen.js';
 import { average } from '../public/text.js';
 import { tag } from '../public/emulator.js';
-import { FONT } from './font.js';
+import { FONT } from '../public/font.js';
 
 /* The colours of style.css; at most 16, so that a dot takes 4 bits */
 const COLORS = { black: '000000', white: 'ffffff', lgray: 'aaaaaa', cyan: '55ffff', teal: '00aaaa', bar: '5555ff', yellow: 'ffff55', blue: '7c7cff', green: '55ff55', dgreen: '00b400', brown: 'cc7a1e', red: 'ff6060', magenta: 'ff55ff' };

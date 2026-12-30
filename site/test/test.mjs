@@ -534,6 +534,29 @@ group('limit', async ({ dos }) => {
       && c.ticks.map(([i, x]) => x).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB'), JSON.stringify(mem[0]?.ticks));
   }
 }
+/* Pictures of the screen */
+{ const { fromColors, fromPicture, isPcx, texts, unpack } = await import('../public/pcx.js'), file = n => new Uint8Array(readFileSync(at('pictures/' + n + '.pcx')));
+  const read = im => { const t = clean(fromPicture(im)); return { t, r: parse(t) }; }, near = (a, b, d) => Math.abs(a - b) <= d, sum = g => g.reduce((a, b) => a + b) / g.length;
+  const drive = read(unpack(file('drive480'))), hdd = read(unpack(file('hdd478'))), flash = read(unpack(file('flash478'))), memory = read(unpack(file('memory480b1')));
+  for (const [n, p] of Object.entries({ drive, hdd, flash, memory })) ok(`picture ${n}: the kept text stays`, isPcx(file({ drive: 'drive480', hdd: 'hdd478', flash: 'flash478', memory: 'memory480b1' }[n])) && clean(p.t) === p.t && p.r.unverified && p.r.picture, p.t);
+  { const { cpu: c, disk: d } = drive.r; ok('picture: drive', c.name === 'Intel Pentium(r)' && c.mhz === 120 && d.model === '86B_HD00' && d.averageSeekMs === 10.76 && d.maxSeekMs === 20.5 && d.randomAccessMs === 15.01 && d.verify.average === 7117 && d.read.average === 6306 && d.bufferedRead === 8304 && d.index === 164.38, JSON.stringify(d));
+    ok('picture: the drive\'s curves', d.read.graph.length === 60 && near(sum(d.read.graph), 6306, 130) && d.read.graph[0] > d.read.graph[50], JSON.stringify(d.read.graph)); }
+  { const d = hdd.r.disk; ok('picture: a covered value is left out', hdd.r.version === '4.78' && d.averageSeekMs === null && d.read.average === 52075 && d.randomAccessMs > 0, JSON.stringify(d)); }
+  ok('picture: flash without seek times', flash.r.disk.randomAccessMs > 0 && flash.r.disk.averageSeekMs === null && flash.r.disk.read.average > 0, JSON.stringify(flash.r.disk));
+  { const m = memory.r.memory; ok('picture: memory', m.write.points.length === 41 && m.write.points.every(v => near(v, 126.5, 4)) && near(m.blockKB[40], 4096, 1), JSON.stringify(m)); }
+  { const im = unpack(file('drive480')), px = im.px.slice(), l = texts(im).find(t => t.text.startsWith('Linear read')); for (let x = 0; x < 640; x++) px[(l.y + 3) * 640 + x] = 12; ok('picture: a line through a value', read({ ...im, px }).r.disk.read.average === null);
+    const VGA = [0, 0xAA, 0xAA00, 0xAAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA, 0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF], rgba = new Uint8ClampedArray(640 * 480 * 4); im.px.forEach((c, i) => rgba.set([VGA[c] >> 16, VGA[c] >> 8 & 255, VGA[c] & 255, 255], i * 4));
+    ok('picture: the same as PNG', read(fromColors(rgba, 640, 480)).t === drive.t);
+    const no = f => { try { f(); return ''; } catch (e) { return e.message; } }, empty = im.px.slice(); for (let y = 12; y < 480; y++) for (let x = 0; x < 640; x++) if (x > 306 || y > 244) empty[y * 640 + x] = 0;
+    ok('picture: before the tests', /before the tests/.test(no(() => fromPicture({ ...im, px: empty })))); ok('picture: cut off', /cut off/.test(no(() => unpack(file('drive480').slice(0, 9000))))); ok('picture: another size', /whole picture/.test(no(() => fromColors(rgba, 320, 240)))); }
+  const env = environment(':memory:', 'x', {}), go = (p, o) => worker.fetch(new Request('https://dbcc.net' + p, o), env), headers = { Origin: 'https://dbcc.net' };
+  for (const [n, p] of Object.entries({ drive, hdd, flash, memory })) {
+    const res = await go('/api/results', { method: 'POST', body: p.t, headers }), a = await res.json(), one = await (await go('/api/results/' + a.id)).json(), page = await (await go('/r/' + a.id)).text(), png = await go('/r/' + a.id + '.png');
+    ok(`picture ${n}: saved`, res.status === 200 && one.source === 'picture' && one.code === p.t && /picture/.test(page) && !/NaN|undefined|null/.test(page) && png.status === 200, JSON.stringify(a) + page.slice(0, 300)); await png.arrayBuffer();
+  }
+  { const f = new FormData(); f.append('report', new Blob([file('drive480')]), 'A.PCX'); const res = await go('/show', { method: 'POST', body: f, headers }); ok('picture: the simple form says why not', res.status === 400 && /newer browser/.test(await res.text()), res.status); }
+  ok('picture: in the lists', /Picture, not verified|not verified/.test(await (await go('/search?q=pentium')).text()));
+}
 /* Results from before there was a search are found too */
 { const env = environment(':memory:', 'x', {}), go = p => worker.fetch(new Request('https://dbcc.net' + p), env).then(r => r.text()); const codesIn = Object.values(codes);
   for (const c of codesIn) await worker.fetch(new Request('https://dbcc.net/api/results', { method: 'POST', body: c, headers: { Origin: 'https://dbcc.net' } }), env);

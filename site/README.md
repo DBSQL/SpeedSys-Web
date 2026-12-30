@@ -1,6 +1,6 @@
 # The website for SPEEDSYS results (dbcc.net)
 
-It takes results from SPEEDSYS in three ways and shows each one on a page that looks
+It takes results from SPEEDSYS in four ways and shows each one on a page that looks
 like SPEEDSYS's screen.
 
 | How | What happens |
@@ -8,6 +8,7 @@ like SPEEDSYS's screen.
 | `Q`, the QR code | A phone opens `https://dbcc.net/#CODE`. The browser decodes it; the server never sees it. Submit saves it. |
 | `W`, over the network | `GET /?CODE HTTP/1.0`, plain HTTP. The server checks and saves it, and answers 200. |
 | `R`, the text report | From 4.78 or newer. The browser reads the .TXT file and shows it. Submit saves it. See below. |
+| The picture of the screen | The .PCX file, or an exact copy as PNG. The browser reads the values from it. See below. |
 
 Opening `/?CODE` with a browser only shows the result, with the Submit button.
 Each saved result has a page at `/r/ID`. The ID comes from the code, so the same
@@ -28,6 +29,21 @@ the start page can look a name up. The first name stays; only the admin page can
 Of a report without a code only the lines known to `report.js` are saved. Serial numbers (drive, memory, processor),
 the computer's and the user's name, comments and the date never leave the browser. Old browsers send the whole
 file, and the server drops the rest. The layout was checked with reports from 4.78 and 4.80.
+
+## Pictures of the screen
+
+`public/pcx.js` reads them, only in newer browsers, and only the values are sent. SPEEDSYS draws every letter from the
+same 6 x 8 dots, so letters are compared dot for dot. A value that a curve covers is left out, never guessed. What was read
+becomes a text report with the line `Picture : screen`, and goes on like one. The lists say "Picture, not verified".
+
+- A picture only shows the averages of the memory test. With MMX these are of the MMX test, so they are shown but not compared.
+- The curves are followed by their colours. A drive's curve is only kept if its average is the printed one within 7%.
+  Of 336 pictures 181 gave a curve for reading; in the others it is hidden behind another curve or the text.
+- Pictures saved before the tests ran have no results and are refused, as are photos, JPEGs and other sizes than 640 x 480.
+- A picture and a text report of the same test are two results.
+- A picture shows Windows, but not V86 mode, so such a result has no mark for it.
+
+Checked with 370 pictures from 4.78 to 4.80 beta 1 that have a text report beside them.
 
 ## The displays of a result
 
@@ -151,16 +167,17 @@ or in PowerShell without Node.js:
 | `src/search.js` | Search, charts, comparing |
 | `public/controllers.js` | Names of PCI disk controllers, made by `tools/controllers.mjs` |
 | `src/picture.js` | The PNG pictures |
-| `src/font.js` | SPEEDSYS's letters, made by `tools/font.mjs` |
+| `public/font.js` | SPEEDSYS's letters, made by `tools/font.mjs` |
 | `src/admin.js` | The page to hide and delete results, remove names, set emulator tags, and see IP addresses and browsers |
 | `src/schema.sql` | The database |
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
 | `public/emulator.js` | The rules for the emulator tag |
-| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars, `report.js` reads text reports, `password.js` has the password forms, `name.js` checks names |
+| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars, `report.js` reads text reports, `pcx.js` pictures, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
 | `local.mjs`, `start.cmd` | Runs it all here, in place of Cloudflare |
 | `wrangler.jsonc` | Cloudflare's settings |
 | `test/codes/` | Real codes from emulated machines |
+| `test/pictures/` | Pictures of the screen: a hard disk and a memory card with 4.78, an emulated drive and memory test with 4.80 |
 | `test/encode.mjs` | Makes codes with everything the real ones lack, and a text report |
 
 The decoder is not kept here. **Deploy the site again whenever `nasm/tokens.txt` or the

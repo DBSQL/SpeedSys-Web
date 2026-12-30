@@ -27,7 +27,7 @@ export function factsOf(r) {
   const f = {
     cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(r.video), drive: d ? plain(d.model) : '',
     storage: plain(r.disk && controller(r) || pciControllers(r).join(' / ')),
-    cpu_index: some(c.benchmark), memory: m && m.read ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
+    cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
@@ -66,7 +66,7 @@ export async function search(env, params, decode) {
   const by = Object.hasOwn(NUMBERS, params.get('sort') || '') ? params.get('sort') : '';
   if (by) where.push(`f.${by} IS NOT NULL`);
   const checked = params.get('checked') === '1', page = Math.min(1e4, Math.max(0, parseInt(params.get('page'), 10) || 0));
-  if (checked) where.push("r.source <> 'report'");
+  if (checked) where.push("r.source NOT IN ('report', 'picture')");
   const emulated = ['no', 'only'].includes(params.get('emulated')) ? params.get('emulated') : '';
   if (emulated) where.push(emulated === 'no' ? UNMARKED : `NOT ${UNMARKED}`);
   const from = `FROM results r JOIN facts f ON f.id = r.id WHERE ${where.join(' AND ')}`;

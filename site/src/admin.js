@@ -72,10 +72,10 @@ export async function admin(request, env, url, who, decode) {
   const button = (r, what, label) => `<button name="do" value="${what}">${label}</button>`;
   const rows = results.slice(0, PAGE).map(r => `<tr${r.hidden ? ' class="off"' : ''}>
 <td>${esc(new Date(r.created).toISOString().slice(0, 16).replace('T', ' '))}</td>
-<td><a href="${r.source === 'report' ? `/r/${esc(r.id)}` : `/#${esc(r.code)}`}">${esc(r.cpu || 'unknown')}</a></td><td>${esc(r.drive || '-')}</td>
+<td><a href="${['report', 'picture'].includes(r.source) ? `/r/${esc(r.id)}` : `/#${esc(r.code)}`}">${esc(r.cpu || 'unknown')}</a></td><td>${esc(r.drive || '-')}</td>
 <td>${r.name ? `<a href="/admin?name=${esc(encodeURIComponent(r.name_key))}">${esc(r.name)}</a>${r.owner ? ' (login)' : ''}` : r.claim ? `${esc(r.claim)} (not confirmed)` : '-'}</td>
 <td>${esc(r.ip || '-')}</td><td class="ua">${esc(r.browser || '-')}</td>
-<td>${r.source === 'dos' ? 'W key' : r.source === 'report' ? 'report' : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td>
+<td>${r.source === 'dos' ? 'W key' : ['report', 'picture'].includes(r.source) ? r.source : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td>
 <td><form method="post" action="${esc(here(page))}"><input type="hidden" name="id" value="${esc(r.id)}">
 ${r.hidden ? button(r, 'show', 'Show again') + button(r, 'delete', 'Delete for good') : button(r, 'hide', 'Hide')}${r.name || r.claim ? button(r, 'unname', 'Remove the name') : ''}${r.owner ? button(r, 'forget', 'Delete the login') : ''}${r.ruling === 1 ? '' : button(r, 'emulated', 'Mark as emulated')}${r.ruling === 0 ? '' : button(r, 'unmark', 'No emulator tag')}${r.ruling === null ? '' : button(r, 'asfound', 'Tag as found')}</form></td></tr>`).join('');
   return html(`<h1>${sender ? `Results of ${esc(sender)}` : 'Saved results'}</h1>

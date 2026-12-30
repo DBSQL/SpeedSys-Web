@@ -6,7 +6,7 @@ const has = v => v !== null && v !== undefined && v !== '';
 const n = (v, d = 0) => v.toFixed(d);
 export const kbs = v => v >= 10000 ? `${n(v / 1024, 1)} MB/s` : `${Math.round(v)} KB/s`;
 export const mb = v => v >= 1024 ? `${n(v / 1024, 2)} GB` : `${v} MB`;
-export const average = (m, x) => { const a = ['read', 'write', 'move'].map(k => x(m[k])); return a.every(has) ? (a[0] + a[1] + a[2]) / 3 : null; };
+export const average = (m, x) => { if (m.average) return x(m.average) ?? null; if (!m.read || m.averageMMX) return null; const a = ['read', 'write', 'move'].map(k => x(m[k])); return a.every(has) ? (a[0] + a[1] + a[2]) / 3 : null; };
 const way = m => m === 'write-through' ? ' WT' : m === 'write-back' ? ' WB' : m ? ` ${m}` : '';
 
 /* The level of each cached block in the memory test. 1 or 2 KB of L1 don't show in blocks from 4 KB */
@@ -94,7 +94,7 @@ export function report(r) {
   const put = (...l) => out.push(...l), row = (k, v) => { if (has(v) && v !== false) put(`${k.padEnd(18)}: ${v}`); };
   const title = t => put(rule, '', `                ${t}`, '');
   put(rule, `System Speed Test  Ver ${r.version}`, rule, '');
-  row('CPU is in V86 mode', r.v86 ? 'Yes' : 'No'); if (r.windows) row('Windows', 'Yes');
+  if (!r.picture) row('CPU is in V86 mode', r.v86 ? 'Yes' : 'No'); if (r.windows) row('Windows', 'Yes');
   row('Processor', `${c.name || 'Unknown'}${c.mhz ? `  ${c.mhz} MHz` : ''}`);
   row('CPUID (TFMS)', c.cpuid);
   row('Feature', c.features && `${c.features}h  MMX(tm):${parseInt(c.features, 16) & 0x800000 ? 'Yes' : 'No'}`);
@@ -121,7 +121,10 @@ export function report(r) {
     const w = d.ata && d.ata.identify;
     if (w && (w[217] === 1 || w[217] > 0x400 && w[217] < 0xFFFF)) put(`           ${'Spindle Speed'.padEnd(30)}: ${w[217] === 1 ? 'None (solid state)' : `${w[217]} RPM`}`);
   }
-  if (m) for (const [k, name] of [['', ''], ['MMX', 'MMX(tm) ']]) if (m[`read${k}`]) {
+  if (m && (m.average || m.averageMMX)) {
+    title(`${m.averageMMX ? 'MMX(tm) ' : ''}Cache/Memory Benchmark, averages`);
+    const a = m.average || m.averageMMX; m.levels.forEach((l, i) => row(`Cache Level ${l}`, `${n(a.cache[i], 2)} MB/s`)); row('Memory', `${n(a.memory, 2)} MB/s`);
+  } else if (m) for (const [k, name] of [['', ''], ['MMX', 'MMX(tm) ']]) if (m[`read${k}`]) {
     if (!k) title('Cache/Memory Benchmark'); else put('', `                ${name}Cache/Memory Benchmark`);
     const line = '─'.repeat(14), cell = v => has(v) ? `${n(v, 2).padStart(9)} MB/s` : '        -     ', head = ['Read', 'Write', 'Move', 'Average'].map((t, i) => (k && i < 3 ? `MMX ${t}` : t));
     const kinds = { read: m[`read${k}`], write: m[`write${k}`], move: m[`move${k}`] };

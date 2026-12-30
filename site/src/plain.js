@@ -136,7 +136,7 @@ export function search(a) {
     (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
   const at = { ...a.asked, sort: a.by, checked: a.checked ? '1' : '', emulated: a.emulated }, shown = ['cpu_index', 'memory', 'disk_read', 'disk_index'];
   if (a.by && !shown.includes(a.by)) shown.push(a.by);
-  const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a>${marked(r)}</td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${r.source === 'report' ? ', not verified' : ''}</td></tr>`).join('\n');
+  const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a>${marked(r)}</td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? ', not verified' : ''}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack"><h1>Search the results</h1>
 ${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words')}${Object.entries(TEXTS).map(([k, v]) => words(k, v)).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).map(([k, v]) => option(k, `${v.name}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>

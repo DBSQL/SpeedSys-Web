@@ -7,6 +7,7 @@ import { tag } from './emulator.js';
 import { VENDORS, controller, module } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
+export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
 export const NOTICE = 'Only you can see these results. Submit them to make them public and get a short link. Your IP address and browser are saved too, but not shown to others.';
 export const ASK_NAME = 'Is it yours? Give a name, and find all your results under it. The name is public and can not be changed.';
 export const ASK_PRIVATE = 'Is it yours? Give a name. This connection is not secure, so the name stays private until you log in over HTTPS and claim the result with it.';
@@ -14,8 +15,8 @@ export const WAITING = 'The sender gave a name. It is not public until they log 
 export const ASK_OLD = 'Is it yours? Type the name you gave then.';
 export const UNCHECKED = 'This name belongs to no login, so anybody can use it.';
 export const OWNED = 'This name belongs to a login. Only its owner can use it.';
-export const savedOn = a => `Saved ${new Date(a.created).toLocaleDateString('en-US', { dateStyle: 'long' })}${a.source === 'dos' ? ', sent from DOS' : a.source === 'report' ? ', from a text report' : ''}`;
-export const sentWith = r => r.source === 'dos' ? 'W' : r.source === 'report' ? 'Report, not verified' : 'Submit';
+export const savedOn = a => `Saved ${new Date(a.created).toLocaleDateString('en-US', { dateStyle: 'long' })}${a.source === 'dos' ? ', sent from DOS' : a.source === 'report' ? ', from a text report' : a.source === 'picture' ? ', from a picture' : ''}`;
+export const sentWith = r => r.source === 'dos' ? 'W' : r.source === 'report' ? 'Report, not verified' : r.source === 'picture' ? 'Picture, not verified' : 'Submit';
 export const day = t => new Date(t).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
 export function views(kit) {
@@ -69,16 +70,16 @@ export function views(kit) {
     const m = r.memory;
     if (!m) return null;
     /* A text report has no graphs, and the caches by their level */
-    const x = (m.blockKB || []).map(size), sets = [['', 'Without MMX'], ['MMX', 'With MMX']].filter(([k]) => m['read' + k]);
+    const x = (m.blockKB || []).map(size), sets = [['', 'Without MMX'], ['MMX', 'With MMX']].filter(([k]) => ['read', 'write', 'move'].some(n => m[n + k]));
     const kinds = [['read', 'Reading', 'yellow'], ['write', 'Writing', 'blue'], ['move', 'Moving', 'green']];
-    const max = m.blockKB && Math.max(1, ...sets.flatMap(([k]) => kinds.map(([n]) => m[n + k].max)));  /* the same scale in both */
+    const max = m.blockKB && Math.max(1, ...sets.flatMap(([k]) => kinds.map(([n]) => m[n + k]?.max ?? 0)));  /* the same scale in both */
     return card(m.blockKB ? 'Memory speed by block size' : 'Memory speed', 5,
       m.blockKB && el('div', { className: 'stack' }, sets.map(([k, title]) => el('div', {},
         sets.length > 1 && el('h3', {}, title),
-        lineChart({ x, places: m.blockKB.map(kb => Math.log2(kb / m.blockKB[0]) / Math.log2(m.blockKB.at(-1) / m.blockKB[0])), ticks: x.map((t, i) => [i, t]).filter(([i]) => Math.log2(m.blockKB[i]) % 2 === 0), unit: 'MB/s', max, label: 'Memory speed by block size', series: kinds.map(([n, name, key]) => ({ name, key, points: m[n + k].points })) })))),
+        lineChart({ x, places: m.blockKB.map(kb => Math.log2(kb / m.blockKB[0]) / Math.log2(m.blockKB.at(-1) / m.blockKB[0])), ticks: x.map((t, i) => [i, t]).filter(([i]) => Math.log2(m.blockKB[i] / m.blockKB[0]) % 2 === 0), unit: 'MB/s', max, label: 'Memory speed by block size', series: kinds.filter(([n]) => m[n + k]).map(([n, name, key]) => ({ name, key, points: m[n + k].points })) })))),
       el('div', { className: 'scroll' }, el('table', {},
         el('thead', {}, el('tr', {}, el('th', {}, 'MB/s'), m.levels ? m.levels.map(n => el('th', {}, `Cache level ${n}`)) : m.cacheBlocksKB.map(kb => el('th', {}, `Cached, ${size(kb)}`)), el('th', {}, 'Memory'))),
-        el('tbody', {}, sets.flatMap(([k]) => kinds.map(([n, name]) => el('tr', {}, el('td', {}, k ? `MMX ${name}` : name),
+        el('tbody', {}, m.average || m.averageMMX ? [m.average || m.averageMMX].map(a => el('tr', {}, el('td', {}, m.averageMMX ? 'MMX average' : 'Average'), a.cache.map(v => el('td', {}, fmt(v, 2))), el('td', {}, fmt(a.memory, 2)))) : sets.flatMap(([k]) => kinds.map(([n, name]) => el('tr', {}, el('td', {}, k ? `MMX ${name}` : name),
           m[n + k].cache.map(v => el('td', {}, v === null ? '-' : fmt(v, 2))), el('td', {}, fmt(m[n + k].memory, 2)))))))),
       r.memoryBandwidth !== null && el('p', { className: 'soft' }, `Memory bandwidth: ${fmt(r.memoryBandwidth, 2)} MB/s`));
   }
@@ -169,7 +170,7 @@ export function views(kit) {
       return {
         name: (r.cpu.name || 'Unknown processor') + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''),
         line: [r.board, r.chipset, c && c.kb && `${size(c.kb)} MB Cache`, r.memoryMB && `${r.memoryMB} MB memory`, r.disk && r.disk.model].filter(Boolean).join(' · '),
-        warning: [r.emulator && `${tag(r.emulator)}.${r.emulator.certain ? '' : ' Its memory timing looks like that of an emulator, but that is only a guess.'}`, r.unverified && NOT_CHECKED, odd && `This was tested ${odd}. The speeds can be too low.`].filter(Boolean).join(' '),
+        warning: [r.emulator && `${tag(r.emulator)}.${r.emulator.certain ? '' : ' Its memory timing looks like that of an emulator, but that is only a guess.'}`, r.unverified && (r.picture ? FROM_PICTURE : NOT_CHECKED), odd && `This was tested ${odd}. The speeds can be too low.`].filter(Boolean).join(' '),
         left: [processor(r), system(r), bars(r), r.disk && ata(r.disk), pci(r)].filter(Boolean),
         right: [r.disk && drive(r.disk), memory(r), modules(r)].filter(Boolean),
       };

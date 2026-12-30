@@ -140,6 +140,17 @@ function curves({ w, px: dots }, all, found) {
   return out.length ? ['Graphs from the picture', ...out] : [];
 }
 
+/* 4.80's screen has the bus clocks in one line, and the speeds of writing to video memory. The report has a line for each */
+export function split(label, value) {
+  const buses = /^((?:ISA|PCI)(?:\/(?:PCI|AGP))+)(?: bus)?$/.exec(label);
+  if (buses) {
+    const names = buses[1].split('/'), clocks = value.replace(/ MHz$/, '').split(/ ?\/ ?/);
+    return names.length === clocks.length && clocks.every(c => /^~?\d+\.\d+$/.test(c)) ? names.map((n, i) => [`${n} bus clock`, `${clocks[i]} MHz`]) : [];
+  }
+  if (label === 'VGA write') return [...value.matchAll(/\b(13h|X|101h) (\d+(?:\.\d)?)(?=,| MB\/s$)/g)].map(m => [`VGA mode ${m[1]}`, `${m[2]} MB/s, 32 bits`]);
+  return [[label, value]];
+}
+
 /* The text of a report with what the picture shows */
 export function fromPicture(image) {
   const all = texts(image), title = all.find(r => r.y < 8 && /Ver \d/.test(r.text)), version = title && /Ver (\d\.\d\d)(?:β(\d+))?/.exec(title.text);
@@ -187,7 +198,7 @@ export function fromPicture(image) {
 
   put('Mainboard chipset', value(/^Chipset ?: ?(.*)/)); put('Mainboard model', value(/^Mainboard ?: ?(.*)/));
   put('BIOS vendor', value(/^BIOS ?: ?(.*)/)); put('OS version', value(/^OS version ?: ?(.*)/));
-  for (const l of [...left, ...lines(all, 9, 366, 356, 395, 15)]) { const m = /^([A-Z][^:]*?) ?: ?(.+)$/.exec(l.text); if (m && !/\?/.test(m[2].replace(/\?$/, l.y > 130 ? '' : '?'))) note(m[1], m[2]); }
+  for (const l of [...left, ...lines(all, 9, 366, 356, 395, 15)]) { const m = /^([A-Z][^:]*?) ?: ?(.+)$/.exec(l.text); if (m && !/\?/.test(m[2].replace(/\?$/, l.y > 130 ? '' : '?'))) split(m[1], m[2]).forEach(l => note(...l)); }
 
   /* The memory: averages of reading, writing and moving, one line for each cache */
   const right = lines(all, 373, 622, 281, 472, 15), speeds = right.map(l => /^(.*cache.*?|Memory throughput) ?-? ?(\d+\.\d+) MB\/s/i.exec(l.text)).filter(Boolean), ram = speeds.find(m => /^Memory/.test(m[1]));

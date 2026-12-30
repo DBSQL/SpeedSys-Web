@@ -50,16 +50,22 @@ export function controller(r) {
 /* All disk controllers on the PCI bus */
 export const pciControllers = r => [...new Set(r.pci.map(named).filter(Boolean))];
 
+/* A bus clock; ~ if it was only worked out from another bus */
+export const clock = b => b && has(b.mhz) ? `${b.estimated ? '~' : ''}${n(b.mhz, 2)} MHz` : null;
+/* The tested ways to write video memory, as [mode, KB/s] */
+export const videoWrites = r => r.video ? [['13h', r.video.mode13h], ['X', r.video.modeX], ['101h', r.video.mode101h]].filter(([, v]) => has(v)) : [];
+
 /* The part "Additional Tests", as [label, value] */
 export function notes(r) {
   const own = r.more, ofDrive = ([k]) => /^(ATA |Read 1|Random 4)/.test(k), emu = r.emulator ? [['Emulator', emulator(r.emulator)]] : [];
   if (own) {   /* a text report has them itself, but the word on the emulator can be another by now */
-    const all = own.filter(([k]) => k !== 'Emulator'), at = all.findIndex(([k]) => k === 'Random access');
+    /* A bus that was not found is left out. PIO 0 is the slowest there is; older reports have <PIO 0 */
+    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, v.replace('<PIO 0', '~PIO 0')]), at = all.findIndex(([k]) => k === 'Random access');
     all.splice(at < 0 ? all.findLastIndex(l => !ofDrive(l)) + 1 : at, 0, ...emu);
     return { system: all.filter(l => !ofDrive(l)), drive: all.filter(ofDrive) };
   }
   const c = r.cpu, b = r.mbCache, d = r.disk, a = d && d.ata, isa = r.isa;
-  const pio = p => !has(p) ? '' : p < 0 ? ', <PIO 0' : `, ~PIO ${p}`, rom = o => `${o.segment},${o.kb}KB${has(o.ns) ? `,${o.ns}ns` : ''}`;
+  const pio = p => has(p) ? `, ~PIO ${p}` : '', rom = o => `${o.segment},${o.kb}KB${has(o.ns) ? `,${o.ns}ns` : ''}`;
   const row = (label, v) => v ? [[label, v]] : [];
   return {
     system: [
@@ -67,13 +73,15 @@ export function notes(r) {
       ...row('CPU L1 cache', (has(r.cacheKB[0]) || c.l1Mode) && `${has(r.cacheKB[0]) ? `${r.cacheKB[0]} KB` : 'unknown size'}${way(c.l1Mode)}`),
       ...row('CPU bugs', c.bugs.join(', ')),
       ...row('Cyrix ID registers', c.cyrixDir && c.cyrixDir.map(x => `${x}h`).join(', ')),
-      ...row('ISA bus clock', has(isa.mhz) ? `${n(isa.mhz, 2)} MHz (${n(1000 / isa.mhz)} ns)` : has(isa.readNs) && `not found, read ${isa.readNs} ns`),
+      ...row('ISA bus clock', has(isa.mhz) && `${n(isa.mhz, 2)} MHz (${n(1000 / isa.mhz)} ns)`),
+      ...row('PCI bus clock', clock(r.pciBus)), ...row('AGP bus clock', clock(r.agpBus)),
       ...row('ISA 8-bit read', has(isa.mhz) && has(isa.readNs) && `${isa.readNs} ns`),
       ...row('MB Cache', b && (b.kb ? `${b.kb}KB${way(b.mode)}${has(b.ns) && has(b.ramNs) ? ` (${n(b.ns)}ns/${n(b.ramNs)}ns)` : ''}` : 'not found')),
       ...row('Random access', b && has(b.ramNs) && [has(b.l1Ns) && `L1 ${+n(b.l1Ns, 1)} ns`, b.kb && has(b.ns) && `MB Cache ${+n(b.ns, 1)} ns`, `RAM ${+n(b.ramNs, 1)} ns`].filter(Boolean).join(', ')),
       ...row('Storage Ctrl', controller(r)), ...emu,
       ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o)]),
       ...row('SYS BIOS', r.systemBios && has(r.systemBios.ns) && rom(r.systemBios)),
+      ...videoWrites(r).map(([mode, v]) => [`VGA mode ${mode}`, `${n(v / 1024, 2)} MB/s, 32 bits`]),
     ],
     drive: [
       ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns${pio(a.registerPio)}`),
@@ -111,7 +119,7 @@ export function report(r) {
   row('Feature', c.features && `${c.features}h  MMX(tm):${parseInt(c.features, 16) & 0x800000 ? 'Yes' : 'No'}`);
   r.cacheKB.forEach((kb, i) => row(`L${i + 1} Cache size`, has(kb) && `${kb} KB`));
   row('CPU speed index', has(c.benchmark) && n(c.benchmark, 2));
-  put(''); row('Total memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row('Memory Bandwidth', has(r.memoryBandwidth) && `${n(r.memoryBandwidth, 2)} MB/s`); row('Video', r.video);
+  put(''); row('Total memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row('Memory Bandwidth', has(r.memoryBandwidth) && `${n(r.memoryBandwidth, 2)} MB/s`); row('Video', r.videoCard);
   if (d) {
     put(''); row('Hard drive', d.sizeMB ? mb(d.sizeMB) : 'found');
     const sub = (k, v) => { if (v) put(`                  ${k.padEnd(23)}: ${v}`); }, ms = v => has(v) ? `${n(v, 2)} ms` : null, two = (a, b) => (has(a) || has(b)) && `${a ?? '-'} / ${b ?? '-'}`;

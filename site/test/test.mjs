@@ -5,7 +5,7 @@ import net from 'node:net';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { crc32, inflateSync } from 'node:zlib';
-import { full, machine, report } from './encode.mjs';
+import { format2, full, machine, report } from './encode.mjs';
 import { clean, codeIn, parse, trouble } from '../public/report.js';
 import { keyOf } from '../public/name.js';
 import { environment, site as serve } from '../local.mjs';
@@ -59,6 +59,13 @@ group('good codes', async ({ site, dos, post }) => {
   }
 
 }),
+group('format 2', async ({ site, dos, post }) => {
+  const a = await dos(format2()), id = /\/r\/(\w{8})\r\n$/.exec(a)?.[1]; ok('format 2 is saved', / 200 /.test(a.slice(0, 20)) && id, a);
+  const b = await (await post(format2())).json(); ok('format 2 from the web', b.id === id && !b.isNew, b);
+  const p = await (await fetch(`${site}/r/${id}`)).text(); ok('format 2, simple page', /~66\.67.MHz|~66\.67&nbsp;MHz/.test(p) && /VGA 13h write/.test(p) && !/\[object|undefined/.test(p), p.slice(0, 3000));
+  const png = await fetch(`${site}/r/${id}.png`); ok('format 2, picture', png.status === 200 && (await png.arrayBuffer()).byteLength > 3000);
+  ok('format 2 can be found', (await (await fetch(`${site}/search?q=format+2`)).text()).includes(`/r/${id}`));
+}),
 group('bad codes', async ({ dos, post, adm }) => {
   for (const [what, bad] of [['one character changed', c.slice(0, 99) + (c[99] === 'A' ? 'B' : 'A') + c.slice(100)], ['cut off', c.slice(0, -3)], ['without the CRC', c.slice(0, -6)],
     ['other characters', c + '<B>'], ['nothing', ''], ['bad escape', '%E0%A4%A'], ['only a word', 'HELLO']]) {
@@ -74,7 +81,7 @@ group('text reports', async ({ PORT, site, post, adm }) => {
   const t = report(), r = parse(clean(t)), json = JSON.stringify(r);
   const at = p => p.split('.').reduce((o, k) => o?.[k], r);
   for (const [p, v] of Object.entries({ version: '4.78', 'cpu.name': 'Test Pentium(r) III-X', 'cpu.mhz': 1063, 'cpu.cpuid': '06B1', 'cpu.multiplier': 5.5, 'cpu.benchmark': 1233.63, memoryMB: 256, 'cacheKB.1': 512, memoryBandwidth: 996.63,
-    bios: 'Test BIOS v1', biosDate: '12/31/03', board: 'Board 0744', chipset: 'Chip 830', os: 'PC-DOS 6.00', video: 'Video M6', 'disk.model': 'DISK MK-2', 'disk.sizeMB': 19077, 'disk.test': 'full', 'disk.averageSeekMs': 14.32, 'disk.maxSeekMs': 22.07,
+    bios: 'Test BIOS v1', biosDate: '12/31/03', board: 'Board 0744', chipset: 'Chip 830', os: 'PC-DOS 6.00', videoCard: 'Video M6', 'disk.model': 'DISK MK-2', 'disk.sizeMB': 19077, 'disk.test': 'full', 'disk.averageSeekMs': 14.32, 'disk.maxSeekMs': 22.07,
     'disk.verify.max': 11878, 'disk.read.average': 9299, 'disk.write.average': 8000, 'disk.index': 288.92, 'disk.firmware': 'M1.42 A', 'disk.dma': 'UDMA 5', 'memory.read.cache.1': 937.6, 'memory.write.memory': 386.82, 'memory.moveMMX.cache.0': 1635.9,
     'modules.length': 1, 'modules.0.sizeMB': 256, 'modules.0.part': 'KVR-1', 'modules.0.cycleNs': 7.5, 'pci.length': 2, 'pci.0.subVendor': '0E11', 'pci.0.subDevice': '0030', 'pci.1.subVendor': null }))
     ok(`report: ${p}`, at(p) === v, at(p));
@@ -543,6 +550,38 @@ group('limit', async ({ dos }) => {
     ok(`memory graph, ${f}`, mem.length === (graphs || (r.memory?.readMMX ? 2 : 1)) && mem.every(c => c.x.length === n && c.places.length === n && c.places[0] === 0 && c.places.at(-1) === 1 && c.places.every((p, i) => !i || p > c.places[i - 1]) && c.series.every(s => s.points.length === n) && new Set(c.x).size === n
       && c.ticks.map(([i, x]) => x).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB'), JSON.stringify(mem[0]?.ticks));
   }
+}
+/* Bus clocks and video memory, from format 2 codes and from reports */
+{ const { notes, report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { factsOf } = await import('../src/search.js'), { split } = await import('../public/pcx.js');
+  const { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  const page = r => { const rows = {}, el = (tag, p, ...k) => k.flat(9).join(''); views({ el, card: (t, o, ...k) => k, bar: () => '', lineChart: () => '', list: l => { for (const [k, ...v] of l) rows[k] = v.flat(9).filter(Boolean).join(' '); } }).result(r); return rows; };
+  const drawn = r => { const all = []; screen(r, '', (tag, a, text) => { if (text) all.push([a.y - 7, text]); return { append() {} }; }); return k => { const l = all.findIndex(x => x[1] === k); return l < 0 ? null : all[l + 1][1]; }; };
+  const line = (r, k) => shown(r).split('\n').find(l => l.startsWith(k.padEnd(18) + ':'))?.slice(20);
+  const want = (what, r, o) => {
+    for (const [k, v] of Object.entries(o.page || {})) ok(`${what}, page: ${k}`, page(r)[k] === v, page(r)[k]);
+    for (const [k, v] of Object.entries(o.text || {})) ok(`${what}, report: ${k}`, line(r, k) === v, line(r, k));
+    for (const [k, v] of Object.entries(o.screen || {})) ok(`${what}, screen: ${k}`, drawn(r)(k) === (v && ': ' + v), drawn(r)(k));
+    ok(`${what}: nothing odd`, !/undefined|null|NaN|\[object|not found, read|not measured|<PIO|slower than/.test(shown(r) + JSON.stringify(page(r))) && shown(r).split('\n').every(l => l.length <= 80), shown(r)); };
+  const no = undefined;
+  want('format 2', decode(format2()), { page: { 'ISA clock': '8.33 MHz', '8-bit ISA read': '825 ns', 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', 'VGA X write': '7.42 MB/s', 'VGA 101h write': '14 MB/s', 'Register speed': 'PIO 0 estimate' },
+    text: { 'ISA bus clock': '8.33 MHz (120 ns)', 'PCI bus clock': '33.33 MHz', 'AGP bus clock': '~66.67 MHz', 'VGA mode 13h': '7.43 MB/s, 32 bits', 'VGA mode 101h': '14.00 MB/s, 32 bits', 'ATA registers': '2000 ns, ~PIO 0' },
+    screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA write': '13h 7.4, X 7.4, 101h 14.0 MB/s', 'ISA bus clock': null, 'PCI bus clock': null, 'VGA mode 13h': null } });
+  want('an LPC board', decode(format2({ isa: 0, isaRead: 0, agp: 0, agpGuess: 0, video: [120000, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': '33.33 MHz', 'AGP clock': no, 'VGA 13h write': '117.19 MB/s', 'VGA X write': no },
+    text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': '33.33 MHz', 'AGP bus clock': no, 'VGA mode X': no }, screen: { 'PCI bus clock': '33.33 MHz', 'VGA write': '13h 117 MB/s', 'ISA bus clock': null } });
+  want('no bus found', decode(format2({ isa: 0, pci: 0, agp: 0, agpGuess: 0, video: [0, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': no, 'VGA 13h write': no }, text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': no }, screen: { 'ISA bus clock': null, 'VGA write': null } });
+  { const r = decode(codes['n_81.txt']); ok('format 1: no new values', r.pciBus === null && r.video === null && !/VGA mode|PCI bus/.test(shown(r))); }
+
+  const with_ = l => parse(clean(report().replace('End of report', () => `Additional Tests\n\n${l}\n\nEnd of report`)));
+  const fresh = with_('ISA bus clock     : 8.33 MHz (120 ns)\nPCI bus clock     : 33.33 MHz\nAGP bus clock     : ~66.67 MHz\nISA 8-bit read    : 825 ns\nVGA mode 13h      : 6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits\nVGA mode X        : 6.30 / 7.00 / 7.42 MB/s, 8/16/32 bits\nVGA mode 101h     : 12.00 / 13.00 / 14.00 MB/s, 8/16/32 bits');
+  ok('a report: values', JSON.stringify([fresh.isa.mhz, fresh.pciBus, fresh.agpBus, fresh.video]) === '[8.33,{"mhz":33.33,"estimated":false},{"mhz":66.67,"estimated":true},{"mode13h":7608,"modeX":7598,"mode101h":14336}]', JSON.stringify([fresh.pciBus, fresh.agpBus, fresh.video]));
+  want('a report', fresh, { page: { 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7.43 MB/s', Video: 'Video M6' }, text: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '6.33 / 7.03 / 7.43 MB/s, 8/16/32 bits', Video: 'Video M6' }, screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA write': '13h 7.4, X 7.4, 101h 14.0 MB/s' } });
+  for (const how of ['not measured', 'not found']) want(`ISA ${how}`, with_(`ISA bus clock     : ${how}, read 825 ns\nMB Cache          : 256KB`), { page: { 'ISA clock': no, '8-bit ISA read': no }, text: { 'ISA bus clock': no, 'MB Cache': '256KB' }, screen: { 'ISA bus clock': null, 'MB Cache': '256KB' } });
+  want('an old PIO estimate', with_('ATA registers     : 1200 ns, <PIO 0'), { text: { 'ATA registers': '1200 ns, ~PIO 0' } });
+  ok('the video card is found, speeds are not', factsOf(fresh).video === 'VIDEO M6' && factsOf(decode(format2())).video === '');
+
+  const pic = (k, v) => split(k, v).map(l => l.join(' : ')).join(' | ');
+  ok('picture: bus clocks', pic('ISA/PCI/AGP', '8.33 / 33.33 / ~66.67 MHz') === 'ISA bus clock : 8.33 MHz | PCI bus clock : 33.33 MHz | AGP bus clock : ~66.67 MHz' && pic('PCI/AGP bus', '33.33 / 66.66 MHz') === 'PCI bus clock : 33.33 MHz | AGP bus clock : 66.66 MHz' && pic('ISA/PCI bus', '8.33 / ?3.33 MHz') === '' && pic('MB Cache', '256KB') === 'MB Cache : 256KB');
+  ok('picture: video writes', pic('VGA write', '13h 7.4, X 7.4, 101h 123 MB/s') === 'VGA mode 13h : 7.4 MB/s, 32 bits | VGA mode X : 7.4 MB/s, 32 bits | VGA mode 101h : 123 MB/s, 32 bits');
 }
 /* The simple memory graph of a text report: a step for each cache level */
 { const { steps } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');

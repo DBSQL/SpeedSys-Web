@@ -22,7 +22,7 @@ const LABELS = {
     'Linear read speed', 'Min/Max read speed', 'Linear write speed', 'Min/Max write speed', 'Buffered read speed', 'Hard Drive speed index'],
   drives: ['Firmware Revision', 'Maximum Transfer Mode', 'Selected DMA Transfer Mode'],
   modules: ['Memory Module Size', 'Memory Type', 'SDRAM Cycle time (tCYC)', 'Manufacturer', "Manufacturer's Part Number"],
-  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM',
+  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM',
     'ATA registers', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
 };
 const DRAWN = ['read', 'verify', 'write'], SPED = ['read', 'write', 'move'];
@@ -96,14 +96,17 @@ export function parse(text, find) {
   const cpu = /^(.*?)\s*(?:(\d+) MHz)?$/.exec(top('Processor')), bios = /^(.*?)\s*(?:\((\d\d\/\d\d\/\d\d)\))?$/.exec(top('BIOS vendor'));
   const l1 = more('CPU L1 cache'), way = s => /\bWT\b/.test(s) ? 'write-through' : /\bWB\b/.test(s) ? 'write-back' : null;
   const cache = more('MB Cache'), access = more('Random access');
+  /* ~ is a clock worked out from the other bus */
+  const clock = label => { const m = /^(~?)(\d+(?:\.\d+)?) MHz/.exec(more(label)); return m ? { mhz: +m[2], estimated: !!m[1] } : null; };
   const r = {
     version: version + (beta ? `\u03b2${beta}` : ''), beta, unverified: true, picture: !!top('Picture'), windows: /windows/i.test(top('OS version')), v86: /^Yes/.test(top('CPU is in V86 mode')),
     cpu: { name: cpu[1], mhz: cpu[2] ? +cpu[2] : null, cpuid: (/^[0-9A-F]{4}\b/.exec(top('CPUID (TFMS)')) || [null])[0], features: (/^[0-9A-F]{8}(?=h)/.exec(top('Feature')) || [null])[0], cyrixDir: null,
       multiplier: num(more('CPU multiplier')) ?? num(top('External clock'), /x (\d+(?:\.\d+)?)/), multiplierAssumed: false, l1Mode: way(l1), bugs: [], benchmark: num(top('CPU speed index')) },
     memoryMB: size(top('Total memory size')) / 1024 || null, cacheKB: [size(top('L1 Cache size')) ?? size(l1), size(top('L2 Cache size')), size(top('L3 Cache size'))],
     memoryBandwidth: num(top('Memory Bandwidth')), bios: bios[1], biosDate: bios[2] || '', board: top('Mainboard model'), chipset: top('Mainboard chipset'), os: top('OS version'),
-    storage: more('Storage Ctrl') || more('VLB IDE'), video: top('AGP Video') || top('PCI Video'),
+    storage: more('Storage Ctrl') || more('VLB IDE'), videoCard: top('AGP Video') || top('PCI Video'),
     isa: { mhz: num(more('ISA bus clock'), /([\d.]+) MHz/), ns: null, readNs: num(more('ISA 8-bit read')) ?? num(more('ISA bus clock'), /read ([\d.]+) ns/) },
+    pciBus: clock('PCI bus clock'), agpBus: clock('AGP bus clock'), video: null,
     mbCache: cache ? { kb: size(cache) || 0, mode: way(cache), l1Ns: num(access, /L1 ([\d.]+) ns/), ns: num(access, /MB Cache ([\d.]+) ns/) ?? num(cache, /\(([\d.]+)ns\//), ramNs: num(access, /RAM ([\d.]+) ns/) ?? num(cache, /\/([\d.]+)ns\)/) } : null,
     memory: null, disk: disk(), modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [l[1], l[2]]),
     pci: out.filter(l => l[0] === 'pci' && l[2].startsWith('VEN_')).map(([, , l]) => {
@@ -111,6 +114,9 @@ export function parse(text, find) {
       return { vendor, device, revision, subVendor: has ? sub.slice(4) : null, subDevice: has ? sub.slice(0, 4) : null };
     }),
   };
+  /* Writes of 32 bits to video memory in KB/s, as in a code: the last of the three speeds */
+  const wrote = ['13h', 'X', '101h'].map(mode => { const v = num(more(`VGA mode ${mode}`), /(\d+(?:\.\d+)?) MB\/s/); return v ? Math.round(v * 1024) : null; });
+  if (wrote.some(Boolean)) r.video = { mode13h: wrote[0], modeX: wrote[1], mode101h: wrote[2] };
   for (const [section, mmx] of [['memory', ''], ['mmx', 'MMX']]) {
     const rows = out.filter(l => l[0] === section && l[1]).map(l => [l[1], l[2].match(/[\d.]+/g).map(Number)]), ram = rows.find(x => x[0] === 'Memory');
     if (!ram) continue;

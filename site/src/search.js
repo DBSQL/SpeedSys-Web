@@ -25,7 +25,7 @@ export function factsOf(r) {
   const c = r.cpu, d = r.disk, m = r.memory;
   const some = v => v > 0 && Number.isFinite(v) ? v : null;
   const f = {
-    cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(r.video), drive: d ? plain(d.model) : '',
+    cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(r.videoCard), drive: d ? plain(d.model) : '',
     storage: plain(r.disk && controller(r) || pciControllers(r).join(' / ')),
     cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     odd: r.windows || r.v86 ? 1 : 0,

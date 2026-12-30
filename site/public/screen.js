@@ -2,7 +2,7 @@
  * letters of 6 x 8 dots, but drawn sharp in every size. Every text is set as text. */
 import { svg } from './chart.js';
 import { DRIVES, PROCESSORS, WIDE, labels, place, scale } from './marks.js';
-import { average, kbs, levels, mb, modes, notes, steps } from './text.js';
+import { average, clock, kbs, levels, mb, modes, notes, steps, videoWrites } from './text.js';
 
 const has = v => v !== null && v !== undefined;
 const step = max => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].find(s => s * p >= max * .999) * p; };
@@ -33,13 +33,17 @@ export function screen(r, address = '', make = svg) {
   row(32, 'CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', '));
   row(40, 'Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`);
   row(56, 'Memory size', has(r.memoryMB) && `${r.memoryMB} MB`); row(64, 'Memory speed', has(r.memoryBandwidth) && `${r.memoryBandwidth.toFixed(2)} MB/s`);
+  const wrote = videoWrites(r); row(72, 'VGA write', wrote.length && `${wrote.map(([mode, v]) => `${mode} ${(v / 1024).toFixed(v < 102400 ? 1 : 0)}`).join(', ')} MB/s`);
   row(80, 'Mainboard', r.board || 'Unknown');
   row(88, 'BIOS', r.bios && `${r.biosDate ? `${r.biosDate} ` : ''}${r.bios}`);
   row(104, 'Hard drive', d && (d.sizeMB ? mb(d.sizeMB) : 'found')); if (d) { text(18, 112, '└─Model'); text(96, 112, `: ${cut(d.model || 'Unknown', 33)}`); }
   row(120, 'Chipset', r.chipset || 'Unknown'); row(128, 'OS version', r.os);
   /* The notes below: eleven lines */
   const emulator = ([k]) => k === 'Emulator';
-  [...x.system.filter(emulator), ...x.system.filter(l => !emulator(l) && !/multiplier|L1 cache|Random access/.test(l[0])), ...x.drive].slice(0, 12)
+  /* All bus clocks in one line, and the video memory has its own above */
+  const buses = [['ISA', r.isa], ['PCI', r.pciBus], ['AGP', r.agpBus]].filter(([, b]) => clock(b)), isBus = ([k]) => / bus clock$/.test(k);
+  if (buses.length > 1) x.system.splice(x.system.findIndex(isBus), 0, [buses.map(b => b[0]).join('/'), `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`]);
+  [...x.system.filter(emulator), ...x.system.filter(l => !emulator(l) && !/multiplier|L1 cache|Random access|^VGA mode/.test(l[0]) && !(buses.length > 1 && isBus(l))), ...x.drive].slice(0, 12)
     .forEach(([k, v], i) => { text(18, 144 + i * 8, k); text(126, 144 + i * 8, `: ${cut(v, 27)}`); });
   frame(8, 244, 304, 275); text(18, 249, `System Speed Test  Ver ${r.version}`);
   text(18, 263, r.windows ? 'Tested under Windows' : r.v86 ? 'Tested in V86 mode' : r.picture ? 'From a picture, not verified' : r.unverified ? 'From a text report, not verified' : 'From a result code', r.windows || r.v86 || r.unverified ? 'yellow' : 'white');

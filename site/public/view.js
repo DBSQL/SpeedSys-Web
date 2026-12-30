@@ -4,7 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
-import { VENDORS, controller, module, steps } from './text.js';
+import { VENDORS, clock, controller, module, steps, videoWrites } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -60,8 +60,10 @@ export function views(kit) {
       found && ['MB Cache access', unit(c.ns, 'ns', 1)],
       c && ['Memory access', unit(c.ramNs, 'ns', 1)],
       ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
-      ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
-      ['Storage controller', controller(r)], ['Video', r.video],
+      ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], r.isa.mhz !== null && ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
+      ['PCI clock', clock(r.pciBus)], ['AGP clock', clock(r.agpBus)],
+      ['Storage controller', controller(r)], ['Video', r.videoCard],
+      ...videoWrites(r).map(([mode, v]) => [`VGA ${mode} write`, `${fmt(v / 1024, 2)} MB/s`]),
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));
   }
@@ -133,7 +135,7 @@ export function views(kit) {
     const a = d.ata;
     if (!a) return null;
     const w = a.identify, top = bits => bits ? 31 - Math.clz32(bits) : -1;
-    const estimate = p => p === null ? null : [p < 0 ? 'slower than PIO 0' : `PIO ${p}`, flag('estimate')];
+    const estimate = p => p === null ? null : [`PIO ${p}`, flag('estimate')];
     const pioMax = w[53] & 2 && w[64] & 3 ? (w[64] & 2 ? 4 : 3) : Math.min(w[51] >> 8, 2);
     const dma = (v, name) => v & 255 ? `${name} ${top(v & 255)}` + (v >> 8 & 255 ? ` (${top(v >> 8 & 255)} selected)` : '') : 'No';
     const pio = (k, p) => { const e = estimate(p); return e && [k, ...e]; };

@@ -31,6 +31,9 @@ Of a report without a code only the lines known to `report.js` are saved. Serial
 the computer's and the user's name, comments and the date never leave the browser. Old browsers send the whole
 file, and the server drops the rest. The layout was checked with reports from 4.78 and 4.80.
 
+A bus clock that was not found has no line, also in older reports that say so. `~` before the PCI or AGP clock means it was
+worked out from the other one. The speeds of writing to video memory are `r.video`, as in a code; the video card's name is `r.videoCard`.
+
 ## Pictures of the screen
 
 `public/pcx.js` reads them, only in newer browsers, and only the values are sent. SPEEDSYS draws every letter from the

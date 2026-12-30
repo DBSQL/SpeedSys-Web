@@ -62,7 +62,7 @@ function message(title, text) {
 }
 
 function link(id) {
-  const address = `${location.origin}/r/${id}`, copy = el('button', { type: 'button' }, 'Copy the link');
+  const address = `${location.origin}/r/${id}`, copy = el('button', { type: 'button' }, 'Copy Link');
   copy.onclick = async () => { try { await navigator.clipboard.writeText(address); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy it from the address bar'; } };
   return copy;
 }
@@ -230,7 +230,7 @@ function home() {
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
       card('With a text report', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose the .TXT file that ', key('R'), ' in SPEEDSYS wrote, from 4.78 or newer. You see it here first. Serial numbers, names and comments in it are not sent.')), file, wrong),
       card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 100, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
-        el('p', {}, el('a', { href: '/charts' }, 'Charts of the averages'))),
+        el('p', {}, el('a', { href: '/search' }, 'View all results'))),
       card('By name', 4, find)));
 }
 

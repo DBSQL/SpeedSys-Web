@@ -70,7 +70,7 @@ one in chats that make previews. `src/picture.js` draws them for each request; b
 
 `/search` finds results by processor, chipset, drive controller, drive, mainboard, video card or any words;
 `/charts` shows the averages. Both are the same in every browser. They use the table `facts`, which `src/search.js` fills from the
-codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` changes. Tests under Windows or in V86 mode
+codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` or a list of names changes. Tests under Windows or in V86 mode
 are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
 2026-12-29 18:22 don't, so for them all disk controllers of the board are listed.
 

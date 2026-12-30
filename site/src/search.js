@@ -3,7 +3,7 @@
 import { judged, tag } from '../public/emulator.js';
 import { average, controller, module, pciControllers, storage, videoCard } from '../public/text.js';
 
-const VERSION = 3;        /* add 1 when factsOf() changes: then every result is read again */
+const VERSION = 4;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
 export const FOUND = 50;  /* results on a page */

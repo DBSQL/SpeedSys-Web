@@ -59,7 +59,7 @@ export function views(kit) {
       found && ['L1 access time', unit(c.l1Ns, 'ns', 1)],
       found && ['MB Cache access', unit(c.ns, 'ns', 1)],
       c && ['Memory access', unit(c.ramNs, 'ns', 1)],
-      ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
+      ['EISA board ID', r.eisaId], ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], r.isa.mhz !== null && ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
       ['PCI clock', clock(r.pciBus)], ['AGP clock', clock(r.agpBus)],
       ...(r.hbas && r.hbas.length > 1 ? r.hbas.map(c => [c.label, c.name]) : [['Storage controller', controller(r)]]), ['Video', videoCard(r)], ['Video memory', videoMemory(r)],

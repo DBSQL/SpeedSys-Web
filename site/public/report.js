@@ -22,7 +22,7 @@ const LABELS = {
     'Linear read speed', 'Min/Max read speed', 'Linear write speed', 'Min/Max write speed', 'Buffered read speed', 'Hard Drive speed index'],
   drives: ['Firmware Revision', 'Maximum Transfer Mode', 'Selected DMA Transfer Mode'],
   modules: ['Memory Module Size', 'Memory Type', 'SDRAM Cycle time (tCYC)', 'Manufacturer', "Manufacturer's Part Number"],
-  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', ...['IDE', 'SATA', 'SCSI', 'Other'].flatMap(k => [1, 2, 3, 4, 5, 6].map(i => `${k} HBA${i}`)), 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM', 'OptionROM', 'UserROM',
+  more: ['EISA board ID', 'CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', ...['IDE', 'SATA', 'SCSI', 'Other'].flatMap(k => [1, 2, 3, 4, 5, 6].map(i => `${k} HBA${i}`)), 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM', 'OptionROM', 'UserROM',
     'ATA registers', 'ATA 16-bit raw', 'ATA 32-bit raw', 'ATA commands', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
 };
 /* Older names, shown as the newer ones. clean() keeps them, so that a saved report stays the same text */
@@ -108,7 +108,7 @@ export function parse(text, find) {
     cpu: { name: cpu[1], mhz: cpu[2] ? +cpu[2] : null, cpuid: (/^[0-9A-F]{4}\b/.exec(top('CPUID (TFMS)')) || [null])[0], features: (/^[0-9A-F]{8}(?=h)/.exec(top('Feature')) || [null])[0], cyrixDir: null,
       multiplier: num(more('CPU multiplier')) ?? num(top('External clock'), /x (\d+(?:\.\d+)?)/), multiplierAssumed: false, l1Mode: way(l1), bugs: [], benchmark: num(top('CPU speed index')) },
     memoryMB: size(top('Total memory size')) / 1024 || null, cacheKB: [size(top('L1 Cache size')) ?? size(l1), size(top('L2 Cache size')), size(top('L3 Cache size'))],
-    memoryBandwidth: num(top('Memory Bandwidth')), bios: bios[1], biosDate: bios[2] || '', board: top('Mainboard model'), chipset: top('Mainboard chipset'), os: top('OS version'),
+    memoryBandwidth: num(top('Memory Bandwidth')), bios: bios[1], biosDate: bios[2] || '', board: top('Mainboard model'), eisaId: more('EISA board ID'), chipset: top('Mainboard chipset'), os: top('OS version'),
     storage: hbas.length ? own && own.name !== 'Unknown' ? own.name : '' : more('Storage Ctrl') || more('VLB IDE'), hbas, videoCard: top('AGP Video') || top('PCI Video'),
     isa: { mhz: num(more('ISA bus clock'), /([\d.]+) MHz/), ns: null, readNs: num(more('ISA 8-bit read')) ?? num(more('ISA bus clock'), /read ([\d.]+) ns/) },
     pciBus: clock('PCI bus clock'), agpBus: clock('AGP bus clock'), video: null,

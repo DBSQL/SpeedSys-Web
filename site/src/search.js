@@ -54,7 +54,7 @@ export function factsOf(r) {
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
-  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, f.video, f.drive, f.storage, plain(r.bios), plain(r.os), ...(r.hbas || []).map(c => plain(c.name === 'Unknown' ? '' : c.name)), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
+  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, plain(r.eisaId), f.video, f.drive, f.storage, plain(r.bios), plain(r.os), ...(r.hbas || []).map(c => plain(c.name === 'Unknown' ? '' : c.name)), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
   return f;
 }
 

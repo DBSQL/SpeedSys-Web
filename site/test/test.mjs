@@ -532,22 +532,22 @@ group('limit', async ({ dos }) => {
 })]);
 
 /* The graduations: no label outside or over another, no line through a label */
-{ const { DRIVES, NARROW, PROCESSORS, WIDE, labels, scale } = await import('../public/marks.js');
+{ const { DRIVES, NARROW, PROCESSORS, WIDE, labels, says, scale } = await import('../public/marks.js');
   for (const [name, sets] of [['processors', PROCESSORS], ['drives', DRIVES]]) for (const [end] of sets) for (const size of [WIDE, NARROW]) {
     const all = labels(scale(sets, end * .9), size), last = m => m.x + m.name.length, up = m => m.row < size.lanes, out = m => up(m) ? -m.row : m.row;
     const bad = all.flatMap(a => [(a.x < 0 || last(a) > size.columns || a.at > last(a)) && a.name,
       ...all.map(b => a !== b && up(a) === up(b) && ((a.row === b.row && a.x <= b.x && last(a) + .5 > b.x) || (out(a) > out(b) && a.at > b.x - .1 && a.at < last(b))) && `${a.name} / ${b.name}`)]).filter(Boolean);
     ok(`graduations, ${name} to ${end}, ${size.columns} columns`, !bad.length, bad.join('; '));
   }
-  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 48602.38, 90000].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,56000,56000,56000');
+  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 52865, 80399, 80401, 999999.99].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,84000,84000,84000,448000,448000');
   ok('the scales of processors', [669, 671, 2679, 2681, 90000].map(v => scale(PROCESSORS, v).end).join() === '700,2800,2800,11200,11200');
-  ok('the SanDisk is on the largest scale only', DRIVES.filter(([, m]) => m.some(x => /^SanDisk/.test(x[0]))).map(([e]) => e).join() === '56000');
+  ok('the fast SSDs are on the two largest scales only, and said to be estimates', DRIVES.filter(([, m]) => m.some(x => /^Fast SSD/.test(x[0]))).map(([e]) => e).join() === '84000,448000' && says({ name: 'Fast SSD @ UDMA33', value: 20000 }) === 'Fast SSD @ UDMA33: 20000 (an estimate)' && says({ name: 'QFB lct10', value: 440 }) === 'QFB lct10: 440');
   /* The same drives everywhere: wide, narrow, the simple page and the picture */
   { const { screen } = await import('../public/screen.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
-    for (const [index, names] of [[2767.43, ['QFB lct10', 'Maxtor D740X']], [48602.38, ['QFB lct10', 'Maxtor D740X', 'SanDisk SSD P4']]]) {
+    for (const [index, names] of [[2767.43, ['QFB lct10', 'Maxtor D740X']], [48602.38, ['QFB lct10', 'Maxtor D740X', 'Fast SSD @ UDMA33', 'Fast SSD @ UDMA66', 'Fast SSD @ UDMA100', 'Fast SSD @ UDMA133']], [999999.99, ['UDMA33', 'UDMA66', 'UDMA133', 'SATA150', 'SATA300', 'SATA600'].map(x => 'Fast SSD @ ' + x)]]) {
       const r = decode(codes['f_ok.txt']); r.cpu.benchmark = null; r.disk.index = index; const said = [];
       screen(r, '', (tag, a, ...k) => { if (tag === 'text') said.push(...k); return { append() {} }; });
-      const wide = said.filter(t => /\(\d.* GB\)$/.test(t)).map(t => t.replace(/\(.*/, '')).sort().join(), narrow = labels(scale(DRIVES, index), NARROW).map(m => m.name).sort().join(), want = [...names].sort().join();
+      const wide = said.filter(t => /\(\d.* GB\)$|^Fast SSD/.test(t)).map(t => t.replace(/\(.*/, '')).sort().join(), narrow = labels(scale(DRIVES, index), NARROW).map(m => m.name).sort().join(), want = [...names].sort().join();
       ok(`the drives at ${index}`, wide === want && narrow === want && said.includes(index.toFixed(2)), wide + ' / ' + narrow);
     } }
 }
@@ -725,10 +725,16 @@ group('limit', async ({ dos }) => {
     ok('labels: only one, and unknown', controller(of([two[1]], 'Hard drive 2')) === two[1][1] && controller(of([['Other HBA1', 'Unknown']])) === '' && text(of([['Other HBA1', 'Unknown']])).includes('Other HBA1 : Unknown'));
     ok('labels: an older report', ['QDI QD6500', 'NCR/LSI 53C810', 'PCI RAID', 'Promise PDC20775 SATAII150'].map(v => hbas(of([['Storage Ctrl', v]]))[0].label).join() === 'IDE HBA1,SCSI HBA1,Other HBA1,SATA HBA1' && /^Storage Ctrl +: QDI/m.test(shown(of([['Storage Ctrl', 'QDI QD6500']]))));
 
+    /* EISA boards tell what they are */
+    const eisa = (board, v = 'ADP1740') => { const r = of([['EISA board ID', v]]); if (!board) r.board = ''; return r; }, with_ = eisa(true), alone = eisa(false);
+    whole('an EISA board', with_); ok('EISA: below the mainboard, above the BIOS', /Mainboard : [^|]+\|EISA board ID : ADP1740\|BIOS : /.test(text(with_).join('|')) && /(^|\|)EISA board ID : ADP1740\|BIOS : /.test(text(alone).join('|')) && !text(alone).some(l => l.startsWith('Mainboard')), text(alone).join('|'));
+    ok('EISA: in the text, and to be found', /^EISA board ID     : ADP1740$/m.test(shown(with_)) && factsOf(with_).words.includes('| ADP1740 |') && !/EISA/.test(shown(of([['MB Cache', 'not found']]))));
+
     /* An old picture with the new label drawn over the old one */
     const image = unpack(new Uint8Array(readFileSync(at('pictures/format2.pcx')))), label = texts(image).find(t => t.text.startsWith('Storage Ctrl'));
     const relabel = to => { const px = image.px.slice(), c = label.color; [...to.padEnd(12)].forEach((l, i) => { for (let y = 0; y < 8; y++) { const bits = l === ' ' ? 0 : parseInt(FONT[l].slice(y * 2, y * 2 + 2), 16); for (let x = 0; x < 6; x++) { const p = (label.y + y) * image.w + label.x + i * 6 + x; if (bits & 128 >> x) px[p] = c; else if (px[p] === c) px[p] = 0; } } }); return parse(clean(fromPicture({ ...image, px }))); };
-    const was = parse(clean(fromPicture(image))); for (const l of ['IDE HBA1', 'SATA HBA1', 'SCSI HBA1', 'Other HBA1']) { const now = relabel(l); ok(`labels: a picture, ${l}`, now.hbas.length === 1 && now.hbas[0].label === l && now.storage === was.storage && was.storage !== '', JSON.stringify([now.hbas, was.storage])); } }
+    const was = parse(clean(fromPicture(image))); for (const l of ['IDE HBA1', 'SATA HBA1', 'SCSI HBA1', 'Other HBA1']) { const now = relabel(l); ok(`labels: a picture, ${l}`, now.hbas.length === 1 && now.hbas[0].label === l && now.storage === was.storage && was.storage !== '', JSON.stringify([now.hbas, was.storage])); }
+    { const l = relabel('EISA board ID: ADP1740'); ok('EISA: a picture', l.eisaId === 'ADP1740' && l.board === was.board && l.bios === was.bios, l.eisaId); } }
 
   /* Real runs of a version that is not out yet, only on the PC they were made on */
   if (existsSync(at('pictures/nextfull.txt'))) {

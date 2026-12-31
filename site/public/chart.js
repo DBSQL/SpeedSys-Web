@@ -2,7 +2,7 @@
  *   lineChart({ x: ['4 KB', ...], ticks: [[position in x, text], ...], unit, max, series: [{ name, key: a colour in style.css, points }] })
  * Every text is set as text. */
 import { fmt } from './view.js';
-import { NARROW, WIDE, labels, place } from './marks.js';
+import { NARROW, WIDE, labels, place, says } from './marks.js';
 
 export function el(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -98,7 +98,7 @@ function drawBar(name, v, scale, size) {
     const line = put('u', { left: pos(m.at), top: em(from), height: em(to - from), width: beside ? pos(m.x - m.at - .2) : '0' });
     line.className = `${up ? 'up' : 'down'}${beside ? ' beside' : ''}`;
     const text = put('span', { left: pos(m.x), top: em(y) }, m.name);
-    text.title = `${m.name}: ${m.value}`;
+    text.title = says(m);
     return [line, text];
   });
   const bar = put('div', { left: pos(place(0, 1, columns)), right: pos(columns - place(1, 1, columns)), top: em(top), height: em(BAR) }, fill, el('b', {}, fmt(v, 2)), el('span', {}, name));
@@ -110,6 +110,6 @@ function drawBar(name, v, scale, size) {
 export function bar(name, v, scale) {
   const box = el('div', { className: 'marks' }, [WIDE, NARROW].map(size => drawBar(name, v, scale, size)));
   box.setAttribute('role', 'img');
-  box.setAttribute('aria-label', `${name} ${fmt(v, 2)}. For comparison: ${labels(scale, WIDE).map(m => `${m.name} ${m.value}`).join(', ')}.`);
+  box.setAttribute('aria-label', `${name} ${fmt(v, 2)}. For comparison: ${labels(scale, WIDE).map(says).join(', ')}.`);
   return box;
 }

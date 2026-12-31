@@ -43,7 +43,7 @@ export function screen(r, address = '', make = svg) {
     ...line('CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', ')),
     ...line('Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`), ...line('CPU bugs', c.bugs.join(', ')),
   ], [
-    ...line('Mainboard', r.board), ...line('BIOS', bios && cut(bios, r.biosDate ? 21 : 32), 'white', r.biosDate && ` (${r.biosDate})`, 'green'), ...line('Chipset', r.chipset), ...line('OS version', r.os),
+    ...line('Mainboard', r.board), ...line('EISA board ID', r.eisaId), ...line('BIOS', bios && cut(bios, r.biosDate ? 21 : 32), 'white', r.biosDate && ` (${r.biosDate})`, 'green'), ...line('Chipset', r.chipset), ...line('OS version', r.os),
     ...line('Emulator', val('Emulator')), ...line('MB Cache', val('MB Cache')), ...line('Memory size', has(r.memoryMB) && `${r.memoryMB} MB`),
     ...line(bus || buses.map(b => b[0]).join('/'), bus ? val(bus) : buses.length && `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`), ...line('Memory manager'.slice(0, 13), r.v86 && 'V86 mode, may slow the tests'),
   ], [

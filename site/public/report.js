@@ -22,7 +22,7 @@ const LABELS = {
     'Linear read speed', 'Min/Max read speed', 'Linear write speed', 'Min/Max write speed', 'Buffered read speed', 'Hard Drive speed index'],
   drives: ['Firmware Revision', 'Maximum Transfer Mode', 'Selected DMA Transfer Mode'],
   modules: ['Memory Module Size', 'Memory Type', 'SDRAM Cycle time (tCYC)', 'Manufacturer', "Manufacturer's Part Number"],
-  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM', 'OptionROM', 'UserROM',
+  more: ['CPU multiplier', 'CPU L1 cache', 'ISA bus clock', 'PCI bus clock', 'AGP bus clock', 'VGA mode 13h', 'VGA mode X', 'VGA mode 101h', 'MB Cache', 'Storage Ctrl', ...['IDE', 'SATA', 'SCSI', 'Other'].flatMap(k => [1, 2, 3, 4, 5, 6].map(i => `${k} HBA${i}`)), 'VLB IDE', 'Emulator', 'ISA 8-bit read', 'Random access', 'Writing back', 'VGA BIOS', 'SYS BIOS', 'Option ROM', 'OptionROM', 'UserROM',
     'ATA registers', 'ATA 16-bit raw', 'ATA 32-bit raw', 'ATA commands', 'ATA 16-bit data', 'ATA 32-bit data', 'ATA command', 'Read 1/8/63 sect.', 'Read 1/8/max sect', 'Random 4 KB reads'],
 };
 /* Older names, shown as the newer ones. clean() keeps them, so that a saved report stays the same text */
@@ -100,17 +100,20 @@ export function parse(text, find) {
   const cache = more('MB Cache'), access = more('Random access');
   /* ~ is a clock worked out from the other bus */
   const clock = label => { const m = /^(~?)(\d+(?:\.\d+)?) MHz/.exec(more(label)); return m ? { mhz: +m[2], estimated: !!m[1] } : null; };
+  /* Newer reports have a line for each controller, the boot drive's first, but don't say which drive is on which */
+  const hbas = out.filter(l => l[0] === 'more' && / HBA\d$/.test(l[1])).map(([, label, name]) => ({ label, name })), tested = disk();
+  const own = hbas.length === 1 || tested && tested.bios === 0 ? hbas[0] : null;
   const r = {
     version: version + (beta ? `\u03b2${beta}` : ''), beta, unverified: true, picture: !!top('Picture'), windows: /windows/i.test(top('OS version')), v86: /^Yes/.test(top('CPU is in V86 mode')),
     cpu: { name: cpu[1], mhz: cpu[2] ? +cpu[2] : null, cpuid: (/^[0-9A-F]{4}\b/.exec(top('CPUID (TFMS)')) || [null])[0], features: (/^[0-9A-F]{8}(?=h)/.exec(top('Feature')) || [null])[0], cyrixDir: null,
       multiplier: num(more('CPU multiplier')) ?? num(top('External clock'), /x (\d+(?:\.\d+)?)/), multiplierAssumed: false, l1Mode: way(l1), bugs: [], benchmark: num(top('CPU speed index')) },
     memoryMB: size(top('Total memory size')) / 1024 || null, cacheKB: [size(top('L1 Cache size')) ?? size(l1), size(top('L2 Cache size')), size(top('L3 Cache size'))],
     memoryBandwidth: num(top('Memory Bandwidth')), bios: bios[1], biosDate: bios[2] || '', board: top('Mainboard model'), chipset: top('Mainboard chipset'), os: top('OS version'),
-    storage: more('Storage Ctrl') || more('VLB IDE'), videoCard: top('AGP Video') || top('PCI Video'),
+    storage: hbas.length ? own && own.name !== 'Unknown' ? own.name : '' : more('Storage Ctrl') || more('VLB IDE'), hbas, videoCard: top('AGP Video') || top('PCI Video'),
     isa: { mhz: num(more('ISA bus clock'), /([\d.]+) MHz/), ns: null, readNs: num(more('ISA 8-bit read')) ?? num(more('ISA bus clock'), /read ([\d.]+) ns/) },
     pciBus: clock('PCI bus clock'), agpBus: clock('AGP bus clock'), video: null,
     mbCache: cache ? { kb: size(cache) || 0, mode: way(cache), l1Ns: num(access, /L1 ([\d.]+) ns/), ns: num(access, /MB Cache ([\d.]+) ns/) ?? num(cache, /\(([\d.]+)ns\//), ramNs: num(access, /RAM ([\d.]+) ns/) ?? num(cache, /\/([\d.]+)ns\)/) } : null,
-    memory: null, disk: disk(), modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [RENAMED[l[1]] || l[1], l[2]]),
+    memory: null, disk: tested, modules: [], more: out.filter(l => l[0] === 'more' && l[1]).map(l => [RENAMED[l[1]] || l[1], l[2]]),
     pci: out.filter(l => l[0] === 'pci' && l[2].startsWith('VEN_')).map(([, , l]) => {
       const [, vendor, device, revision, sub] = /VEN_(.{4}), DEV_(.{4}), REV_(.{2})(?:, SUBSYS_(.{8}))?/.exec(l), has = sub && sub !== '00000000';
       return { vendor, device, revision, subVendor: has ? sub.slice(4) : null, subDevice: has ? sub.slice(0, 4) : null };
@@ -153,7 +156,7 @@ export function parse(text, find) {
     const all = [];
     for (const [section, k, v] of out) {
       if (section !== 'top') continue;
-      if (k.startsWith('Hard drive ')) all.push({ '': v }); else if (all.length && (LABELS.disk.includes(k) || !k)) all.at(-1)[k || 'test'] = v;
+      if (k.startsWith('Hard drive ')) all.push({ '': v, bios: +k.slice(11) }); else if (all.length && (LABELS.disk.includes(k) || !k)) all.at(-1)[k || 'test'] = v;
     }
     const kbs = s => { const m = /(\d+(?:\.\d+)?) ([KM])B\/s/.exec(s || ''); return m ? Math.round(+m[1] * (m[2] === 'M' ? 1024 : 1)) : null; };
     const d = all.find(x => kbs(x['Linear read speed'])) || all[0];
@@ -168,7 +171,7 @@ export function parse(text, find) {
     }
     const some = out.find(l => /^Read 1\/8\//.test(l[1])), speeds = some && all.length === 1 ? some[2].split(' / ').map(s => num(s)) : [];
     const factor = some && /MB\/s/.test(some[2]) ? 1024 : 1, last = some && /63/.test(some[1]) ? 63 : null;
-    return { test: /FULL/.test(d.test) ? 'full' : 'fast', verifyMeaningless: /Invalid|not meaningful/.test(d['Linear verify speed'] || ''), model, sizeMB: Math.round((size(d['']) || 0) / 1024) || null,
+    return { bios: d.bios, test: /FULL/.test(d.test) ? 'full' : 'fast', verifyMeaningless: /Invalid|not meaningful/.test(d['Linear verify speed'] || ''), model, sizeMB: Math.round((size(d['']) || 0) / 1024) || null,
       maxSeekMs: ms(seek[1]), averageSeekMs: ms(seek[0]), randomSeekMs: ms(d['Random seek time']), trackToTrackMs: ms(d['Track-to-track seek']), randomAccessMs: ms(d['Random access time']),
       verify: lin('verify'), read: lin('read'), write: lin('write'), bufferedRead: kbs(d['Buffered read speed']), index: num(d['Hard Drive speed index'] || ''),
       ata: null, firmware: ata['Firmware Revision'] || '', modes: ata['Maximum Transfer Mode'] || '', dma: ata['Selected DMA Transfer Mode'] || '',

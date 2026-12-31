@@ -649,7 +649,7 @@ group('limit', async ({ dos }) => {
   ok('picture: a covered ATA value is left out', read('ATA register access : 1?4 ns', 'ATA 16-bit data : 54?6 KB/s', 'ATA 32-bit data : 6565 KB/s') === 'ATA 32-bit data : 6565 KB/s');
 }
 /* The boxes on the left, and the names newer versions have on the screen */
-{ const { fromPicture, split, unpack } = await import('../public/pcx.js'), { textOf } = await import('../public/report.js'), { notes } = await import('../public/text.js'), { screen } = await import('../public/screen.js');
+{ const { fromPicture, split, texts, unpack } = await import('../public/pcx.js'), { textOf } = await import('../public/report.js'), { notes } = await import('../public/text.js'), { screen } = await import('../public/screen.js');
   const { decode, emulator } = createRequire(import.meta.url)('../../web/speedsys-code.js');
   const drawn = r => { const texts = [], frames = []; screen(r, '', (tag, a, t) => { if (t && a.x < 310 && a.y < 290) texts.push({ x: a.x, y: a.y - 7, end: a.x + a.textLength, t, color: a.class }); if (tag === 'rect' && a.class === 'f' && a.x === 8.5 && a.y < 290) frames.push([a.y - .5, a.y - .5 + a.height]); return { append() {} }; }); return { texts, frames }; };
   const text = r => { const by = new Map(); for (const t of drawn(r).texts) by.set(t.y, (by.get(t.y) || '') + (by.has(t.y) && t.t.startsWith(':') ? ' ' : '') + t.t); return [...by.values()]; };
@@ -671,7 +671,7 @@ group('limit', async ({ dos }) => {
   const pic = (k, v) => split(k, v).map(l => l.join(' : ')).join(' | ');
   ok('picture: a video mode', pic('VGA mode 13h', '24.9 MB/s') === 'VGA mode 13h : 24.9 MB/s, 32 bits' && pic('VGA mode X', '117 MB/s') === 'VGA mode X : 117 MB/s, 32 bits');
   ok('picture: a video mode in KB/s', pic('VGA mode 13h', '7609 KB/s') === 'VGA mode 13h : 7609 KB/s, 32 bits' && pic('VGA mode 101h', '117.2 MB/s') === 'VGA mode 101h : 117.2 MB/s, 32 bits');
-  ok('picture: the first controller', pic('Storage Ctl1', 'VLB IDE') === 'Storage Ctrl : VLB IDE' && pic('Storage Ctl1', 'Unknown') === '');
+  ok('picture: the first controller', pic('Storage Ctl1', 'VLB IDE') === 'Storage Ctrl : VLB IDE' && pic('Storage Ctl1', 'Unknown') === '' && pic('SCSI HBA1', 'BusLogic') === 'SCSI HBA1 : BusLogic');
   ok('picture: ROMs', pic('VGA BIOS', 'C000,32KB, 1175ns') === 'VGA BIOS : C000,32KB,1175ns' && pic('Opt ROM2', 'D000,16KB, 2046ns Adaptec BIOS:AHA1540') === 'Option ROM : D000,16KB,2046ns, Adaptec BIOS:AHA1540' && pic('SYS BIOS', 'F000,64KB') === 'SYS BIOS : F000,64KB' && pic('Opt ROM1', 'C800,8KB BusLogic Inc.') === 'Option ROM : C800,8KB, BusLogic Inc.');
   { const t = parse(clean(report().replace('End of report', () => 'Additional Tests\n\nUserROM           : C800,16KB,190ns, BusLogic Inc.\nOptionROM         : D000,16KB,39ns\n\nEnd of report')));
     ok('a report: option ROMs', notes(t).system.filter(l => l[0] === 'Option ROM').map(l => l[1]).join('|') === 'C800,16KB,190ns, BusLogic Inc.|D000,16KB,39ns' && text(t).join('|').includes('Opt ROM1 : C800,16KB,') && text(t).some(l => l.endsWith(' BusLogic Inc.')), text(t).join('|')); }
@@ -684,30 +684,53 @@ group('limit', async ({ dos }) => {
       { pci: 0, name: null, drives: [drive(0, null, 'Hard drive', '98 MB FIRST'), drive(null, 'P:S', 'ATAdevice', 'SECOND'), drive(null, 'S:S', 'CD-ROM', 'A CD (24X)')] }, { pci: 1, name: null, drives: [drive(1, null, 'Hard drive', '', true)] }, { pci: null, name: null, drives: [drive(2, null, 'Hard drive', '73 MB 73C 64H 32S')] }, { pci: null, name: 'VLB IDE', drives: [drive(null, 'T:M', 'ATAPI', '')] }] }); };
     const r = make(); r.disk.model = 'THE TESTED ONE'; r.disk.sizeMB = 500; r.disk.trackToTrackGraph = Array.from({ length: 50 }, (_, i) => 1.5 + i / 50);
     whole('several controllers', r); const l = text(r).join('|');
-    ok('drives: the storage box', /Storage Ctl1 : Intel 82371SB PIIX3 Dual EIDE\|Hard drive 0 : 98 MB {6}FIRST\|P:S ATAdevice :SECOND\|S:S CD-ROM : A CD \(24X\)\|Storage Ctl2 : BusLogic .*\|Hard drive 1 : 500 MB {5}THE TESTED ONE\|Storage Ctl3 : Unknown\|Hard drive 2 : 73 MB {6}73C 64H 32S\|Storage Ctl4 : VLB IDE\|T:M ATAPI : Unknown/.test(l), l);
+    ok('drives: the storage box', /IDE HBA1 : Intel 82371SB PIIX3 Dual EIDE\|Hard drive 0 : 98 MB {6}FIRST\|P:S ATAdevice :SECOND\|S:S CD-ROM : A CD \(24X\)\|SCSI HBA1 : BusLogic .*\|Hard drive 1 : 500 MB {5}THE TESTED ONE\|Other HBA1 : Unknown\|Hard drive 2 : 73 MB {6}73C 64H 32S\|IDE HBA2 : VLB IDE\|T:M ATAPI : Unknown/.test(l), l);
     ok('drives: the tested drive\'s controller', /^BusLogic/.test(controller(r)) && factsOf(r).storage.startsWith('BUSLOGIC') && controller(decode(format2())) !== undefined);
     ok('video: from the PCI list', videoCard(r) === 'Cirrus Logic CL-GD5446 GUI Accelerator' && l.includes('VESA memory : 4096 KB (9089 KB/s)') && factsOf(r).video === 'CIRRUS LOGIC CL-GD5446 GUI ACCELERATOR' && Object.keys(CARDS).length > 400, l);
     ok('controllers: one that was added', controller({ ...r, controllers: [], pci: [pci('105A', '3D75')], storagePci: 0 }) === 'Promise PDC20775 SATAII150 TX2plus');
     ok('video: not in the list of names', videoCard({ ...r, videoPci: 3 }) === 'PCI FFF1:0001' && videoCard({ ...r, videoPci: null, videoName: 'TSENG LABS ET4000' }) === 'TSENG LABS ET4000' && videoCard(decode(format2())) === '');
     ok('video: only its BIOS\'s name', text({ ...r, videoPci: null, videoName: 'TSENG LABS ET4000' }).includes('VESA OEM : TSENG LABS ET4000'));
     ok('video memory', [[4096, 9089], [16384, 45678], [512, null], [null, 700], [null, null]].map(([kb, kbs]) => videoMemory({ videoMemory: { kb, kbs } })).join('|') === '4096 KB (9089 KB/s)|16 MB (44.6 MB/s)|512 KB|700 KB/s|' && videoMemory({}) === '');
-    const p = page(r); ok('drives: on the page', /Controllers and drives/.test(p.all) && /Hard drive 1 500 MB, THE TESTED ONE/.test(p.all) && /Unknown controller/.test(p.all) && /Video memory 4096 KB/.test(p.all), p.all.slice(0, 1500));
+    const p = page(r); ok('drives: on the page', /Controllers and drives/.test(p.all) && /Hard drive 1 500 MB, THE TESTED ONE/.test(p.all) && /Other HBA1: Unknown/.test(p.all) && /Video memory 4096 KB/.test(p.all), p.all.slice(0, 1500));
     const seek = p.charts.filter(c => c.unit === 'ms'); ok('seek graph: on the page', seek.length === 1 && seek[0].x.length === 50 && seek[0].x.at(-1) === '100 % of the drive' && seek[0].max > 2.4 && !page(decode(format2())).charts.some(c => c.unit === 'ms'));
     const seen = []; screen(r, '', (tag, a, t) => { if (/c-dgreen/.test(a.class) && (tag === 'polyline' || a.x > 590 || a.x + (a.textLength || 0) > 600)) seen.push(t || a.points); return { append() {} }; });
     ok('seek graph: on the screen', seen[0].split(' ').length === 50 && seen.includes('(ms)') && seen.filter(t => /^[\d.]+$/.test(t)).length >= 6 && seen[0].split(' ').every(q => { const [x, y] = q.split(',').map(Number); return x >= 313 && x <= 622 && y >= 24 && y <= 259; }), JSON.stringify(seen));
-    ok('the text display', /^Storage Ctl2 +: BusLogic/m.test(shown(r)) && /^VESA video memory : 4096 KB \(9089 KB\/s\)$/m.test(shown(r)) && /^T:M ATAPI +: Unknown$/m.test(shown(r)) && !/undefined|null|NaN/.test(shown(r)));
+    ok('the text display', /^SCSI HBA1 +: BusLogic/m.test(shown(r)) && /^VESA video memory : 4096 KB \(9089 KB\/s\)$/m.test(shown(r)) && /^T:M ATAPI +: Unknown$/m.test(shown(r)) && !/undefined|null|NaN/.test(shown(r)));
     ok('names of ROMs from a code', notes(Object.assign(make(), { optionRoms: [{ ...rom('C800', 7), name: 'BUSLOGIC INC.' }, { ...rom('D000', 7), name: '' }] })).system.filter(x => x[0] === 'Option ROM').map(x => x[1]).join('|') === 'C800,16KB,7ns, BUSLOGIC INC.|D000,16KB,7ns');
     ok('older codes: no list of drives', storage(decode(codes['n_81.txt'])) === null && text(decode(codes['n_81.txt'])).some(t => t.startsWith('Hard drive : ')));
     const evil = '<img src=x onerror=alert(1)>', plain = await import('../src/plain.js'), bad_ = make(); bad_.videoPci = null; bad_.videoName = evil; bad_.controllers[0].drives[0].text = evil; bad_.controllers[3].name = evil; bad_.optionRoms = [{ ...rom('C800', 7), name: evil }];
     const made = plain.unsaved('CODE', bad_), html = made instanceof Response ? await made.text() : String(made); ok('names stay text', html.includes('&#60;img') && !html.includes('<img src=x'), html.length);
     ok('the picture', (await large(r, 'x')).byteLength > 4000); }
 
+  /* The labels "IDE HBA1", counted for each kind, in codes, reports and pictures */
+  { const { factsOf } = await import('../src/search.js'), { controller, hbas, report: shown, storage } = await import('../public/text.js'), { FONT } = await import('../public/font.js');
+    const pci = (vendor, device) => ({ vendor, device, revision: '00', subVendor: null, subDevice: null }), on = (pci, name, port = null) => ({ pci, name, drives: [{ bios: port ? null : 0, port, kind: port ? 'ATAPI' : 'Hard drive', text: '', tested: false }] });
+    const r = Object.assign(decode(format2()), { vlbIde: 'OPTi 82C611', pci: [pci('8086', '7010'), pci('104B', '1040'), pci('105A', '3D75'), pci('FFF1', '0001'), pci('1000', '0001')] });
+    for (const [what, list, want] of [['one of each', [on(0), on(1), on(2), on(3)], 'IDE HBA1,SCSI HBA1,SATA HBA1,Other HBA1'], ['two of a kind', [on(1), on(0), on(4), on(null, 'Legacy IDE')], 'SCSI HBA1,IDE HBA1,SCSI HBA2,IDE HBA2'],
+      ['a drive on an IDE port', [on(3, null, 'P:M'), on(2, null, 'S:M'), on(null, null, 'T:M')], 'IDE HBA1,SATA HBA1,IDE HBA2'], ['a VL-bus chip and none', [on(null, 'OPTi 82C611'), on(null, null)], 'IDE HBA1,Other HBA1']]) {
+      const x = { ...r, controllers: list.map(c => ({ ...c, pci: c.pci ?? null, name: c.name ?? null })) }, got = storage(x).map(c => c.label).join(); ok(`labels: ${what}`, got === want, got);
+      ok(`labels: ${what}, on the screen and in the text`, want.split(',').every(l => text(x).some(s => s.startsWith(l + ' : ')) && shown(x).includes('\n' + l.padEnd(18) + ': ')) && /^VLB IDE  /m.test(shown(x)) === !list.some(c => c.name === 'OPTi 82C611'), text(x).join('|')); }
+    for (const [f, want] of [['s_vlbide.txt', 'IDE'], ['s_opti.txt', 'IDE'], ['s_piix.txt', 'IDE'], ['s_scsi.txt', 'SCSI'], ['s_nodrive.txt', '']]) { const got = hbas(decode(codes[f])).map(c => c.label).join(); ok(`labels: ${f}`, got === (want && want + ' HBA1'), got); }
+
+    const of = (l, drive = 'Hard drive 0') => parse(clean(report().replace('Hard drive 0', () => drive).replace('End of report', () => `Additional Tests\n\n${l.map(([k, v]) => `${k.padEnd(18)}: ${v}`).join('\n')}\nEnd of report`)));
+    const two = [['IDE HBA1', 'Intel 82371SB PIIX3 Dual EIDE'], ['SCSI HBA1', 'LSI Logic LSI53C810/A/AE']], pair = of(two), other = of([...two, ['VLB IDE', 'QDI QD6500']], 'Hard drive 1');
+    ok('labels: a report with two', controller(pair) === two[0][1] && text(pair).join('|').includes(`IDE HBA1 : ${two[0][1]}|Hard drive : `) && text(pair).includes(`SCSI HBA1 : ${two[1][1]}`) && two.every(([k, v]) => shown(pair).includes(`${k.padEnd(18)}: ${v}`)), text(pair).join('|'));
+    ok('labels: both can be found', ['PIIX3', 'LSI53C810'].every(w => factsOf(pair).words.includes(w)));
+    ok('labels: which one was tested is not known', controller(other) === '' && other.storage === '' && text(other).includes(`IDE HBA1 : ${two[0][1]}`) && /^VLB IDE +: QDI/m.test(shown(other)), text(other).join('|'));
+    ok('labels: only one, and unknown', controller(of([two[1]], 'Hard drive 2')) === two[1][1] && controller(of([['Other HBA1', 'Unknown']])) === '' && text(of([['Other HBA1', 'Unknown']])).includes('Other HBA1 : Unknown'));
+    ok('labels: an older report', ['QDI QD6500', 'NCR/LSI 53C810', 'PCI RAID', 'Promise PDC20775 SATAII150'].map(v => hbas(of([['Storage Ctrl', v]]))[0].label).join() === 'IDE HBA1,SCSI HBA1,Other HBA1,SATA HBA1' && /^Storage Ctrl +: QDI/m.test(shown(of([['Storage Ctrl', 'QDI QD6500']]))));
+
+    /* An old picture with the new label drawn over the old one */
+    const image = unpack(new Uint8Array(readFileSync(at('pictures/format2.pcx')))), label = texts(image).find(t => t.text.startsWith('Storage Ctrl'));
+    const relabel = to => { const px = image.px.slice(), c = label.color; [...to.padEnd(12)].forEach((l, i) => { for (let y = 0; y < 8; y++) { const bits = l === ' ' ? 0 : parseInt(FONT[l].slice(y * 2, y * 2 + 2), 16); for (let x = 0; x < 6; x++) { const p = (label.y + y) * image.w + label.x + i * 6 + x; if (bits & 128 >> x) px[p] = c; else if (px[p] === c) px[p] = 0; } } }); return parse(clean(fromPicture({ ...image, px }))); };
+    const was = parse(clean(fromPicture(image))); for (const l of ['IDE HBA1', 'SATA HBA1', 'SCSI HBA1', 'Other HBA1']) { const now = relabel(l); ok(`labels: a picture, ${l}`, now.hbas.length === 1 && now.hbas[0].label === l && now.storage === was.storage && was.storage !== '', JSON.stringify([now.hbas, was.storage])); } }
+
   /* Real runs of a version that is not out yet, only on the PC they were made on */
   if (existsSync(at('pictures/nextfull.txt'))) {
     const raw = textOf(readFileSync(at('pictures/nextfull.txt'))), code = decode(codeIn(raw)), said = parse(clean(raw), emulator), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at('pictures/nextfull.pcx')))))), emulator), { videoCard } = await import('../public/text.js');
     whole('nextfull, code', code); whole('nextfull, report', said); whole('nextfull, picture', seen);
     ok('nextfull: the video card', videoCard(code) === videoCard(said) && videoCard(code).startsWith(videoCard(seen)), [videoCard(code), videoCard(said), videoCard(seen)]);
-    ok('nextfull: the storage box', text(code).join('|').includes('Storage Ctl2 : BusLogic BA80C30 PCI to SCSI') && text(code).includes('Hard drive 1 : 98 MB      86B_HD01'), text(code)); }
+    ok('nextfull: the storage box', text(code).join('|').includes('SCSI HBA1 : BusLogic BA80C30 PCI to SCSI') && text(code).includes('Hard drive 1 : 98 MB      86B_HD01'), text(code)); }
   for (const n of ['next17', 'next24']) if (existsSync(at(`pictures/${n}.pcx`))) {
     const raw = textOf(readFileSync(at(`pictures/${n}.txt`))), code = decode(codeIn(raw)), said = parse(clean(raw), emulator), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at(`pictures/${n}.pcx`)))))), emulator);
     whole(`${n}, code`, code); whole(`${n}, report`, said); whole(`${n}, picture`, seen);

@@ -2,7 +2,7 @@
  * letters of 6 x 8 dots, but drawn sharp in every size. Every text is set as text. */
 import { svg } from './chart.js';
 import { DRIVES, PROCESSORS, WIDE, labels, place, scale } from './marks.js';
-import { average, clock, controller, kbs, levels, mb, modes, notes, steps, storage, videoCard, videoMemory, videoWrites } from './text.js';
+import { average, clock, controller, hbas, kbs, levels, mb, modes, notes, steps, storage, videoCard, videoMemory, videoWrites } from './text.js';
 
 const has = v => v !== null && v !== undefined;
 const step = max => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].find(s => s * p >= max * .999) * p; };
@@ -36,7 +36,7 @@ export function screen(r, address = '', make = svg) {
     return [[k, o.place + (slow ? ',' : time + own), 'white', slow ? time.slice(1) : '', 'brown', 8, 'white', slow ? own : '']];
   };
   const bios = (r.bios || '').replace(/,? inc\.?$/i, '').replace(/ modular bios\b/i, '');
-  const drives = storage(r), boxes = [[
+  const drives = storage(r), ctl = hbas(r), on = ctl.length === 1 || controller(r) ? 1 : 0, boxes = [[
     ...line('Processor', `${cut(c.name || 'Unknown', 22)}${c.mhz ? `  ${c.mhz} MHz` : ''}`), ...line('CPUID (TFMS)', c.cpuid),
     ...line('CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', ')),
     ...line('Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`), ...line('CPU bugs', c.bugs.join(', ')),
@@ -46,8 +46,9 @@ export function screen(r, address = '', make = svg) {
     ...line(bus || buses.map(b => b[0]).join('/'), bus ? val(bus) : buses.length && `${buses.map(([, b]) => clock(b).slice(0, -4)).join(' / ')} MHz`), ...line('Memory manager'.slice(0, 13), r.v86 && 'V86 mode, may slow the tests'),
   ], [
     ...line(r.videoName && !has(r.videoPci) ? 'VESA OEM' : 'Video', videoCard(r)), ...line('VESA memory', videoMemory(r)), ...videoWrites(r).flatMap(([mode, v]) => line(`VGA mode ${mode}`, kbs(v))),
-  ], drives ? drives.flatMap((c, i) => [...line(`Storage Ctl${i + 1}`, c.name), ...c.drives.flatMap(x => line(x.label, (x.size ? x.size.padEnd(11) + x.text : x.text).trim() || 'Unknown', 'white', '', '', 13, x.extra ? 'yellow' : 'white'))]) : [
-    ...line('Storage Ctl1', controller(r)), ...line('Hard drive', d && `${(d.sizeMB ? mb(d.sizeMB) : 'found').padEnd(11)}${d.model || ''}`.trim()),
+  ], drives ? drives.flatMap(c => [...line(c.label, c.name), ...c.drives.flatMap(x => line(x.label, (x.size ? x.size.padEnd(11) + x.text : x.text).trim() || 'Unknown', 'white', '', '', 13, x.extra ? 'yellow' : 'white'))]) : [
+    /* Below its controller, or first if nobody knows which that is */
+    ...ctl.slice(0, on).flatMap(c => line(c.label, c.name)), ...line('Hard drive', d && `${(d.sizeMB ? mb(d.sizeMB) : 'found').padEnd(11)}${d.model || ''}`.trim()), ...ctl.slice(on).flatMap(c => line(c.label, c.name)),
   ], [
     ...roms.filter(o => o.kind === 'V').flatMap(o => rom(o, 'VGA BIOS')), ...roms.filter(o => o.kind === 'O').slice(0, 6).flatMap((o, i) => rom(o, `Opt ROM${i + 1}`)), ...roms.filter(o => o.kind === 'S').flatMap(o => rom(o, 'SYS BIOS')),
   ]].filter(b => b.length);

@@ -53,15 +53,27 @@ export function controller(r) {
   return p ? named(p) || byId(p) : r.storage || r.vlbIde || '';
 }
 const nameOf = (r, c) => { const p = Number.isInteger(c.pci) ? r.pci[c.pci] : null; return p ? named(p) || byId(p) : c.name || ''; };
-/* Every controller with its drives as { name, drives: [{ label, text, extra }] }, like the storage box of the screen.
+/* What kind a controller is, for its label. A code has a PCI device's number but not its class, so its name must tell, or
+ * a drive on an IDE port. Whatever else has a name in a code is a VL-bus or ISA IDE chip */
+const kindOf = (name, pci, port) => /SATA|Serial ATA/i.test(name) ? 'SATA' : port ? 'IDE' : /SCSI|\bSAS\b|53C\d/i.test(name) ? 'SCSI' : /IDE|ATA|UDMA/.test(name) ? 'IDE'
+  : !name || name === 'Unknown' || pci || /^PCI|RAID/i.test(name) ? 'Other' : 'IDE';
+/* "IDE HBA1": each kind is counted for itself */
+const labelled = all => { const n = {}; return all.map(({ kind, ...c }) => ({ label: `${kind} HBA${n[kind] = (n[kind] || 0) + 1}`, ...c })); };
+/* The controllers as { label, name } for a result without a list of drives */
+export function hbas(r) {
+  if (r.hbas && r.hbas.length) return r.hbas;
+  const name = controller(r);
+  return name ? labelled([{ kind: kindOf(name, Number.isInteger(r.storagePci)), name }]) : [];
+}
+/* Every controller with its drives as { label, name, drives: [{ label, text, extra }] }, like the storage box of the screen.
  * What a drive's line has is the size and the model, or only the model. Null for codes and reports without a list */
 export function storage(r) {
   if (!r.controllers || !r.controllers.some(c => c.drives.length)) return null;
   const d = r.disk;
-  return r.controllers.map(c => ({ name: nameOf(r, c) || 'Unknown', drives: c.drives.map(x => {
+  return labelled(r.controllers.map(c => ({ kind: kindOf(nameOf(r, c), c.pci !== null, c.drives.some(x => x.port)), name: nameOf(r, c) || 'Unknown', drives: c.drives.map(x => {
     const [, size, rest] = /^([\d.]+ ?[KMGT]B)(?: (.*))?$/.exec(x.text) || [0, '', x.text];
     return { label: x.port ? `${x.port} ${x.kind}` : `${x.kind} ${x.bios}`, extra: x.kind === 'ATAdevice', size: x.tested && d ? d.sizeMB ? mb(d.sizeMB) : 'found' : size, text: x.tested && d ? d.model || '' : rest || '' };
-  }) }));
+  }) })));
 }
 /* The video card: a report says it, a code has its place in the PCI list or what its BIOS says */
 export function videoCard(r) {
@@ -104,7 +116,7 @@ export function notes(r) {
       ...row('ISA 8-bit read', has(isa.mhz) && has(isa.readNs) && `${isa.readNs} ns`),
       ...row('MB Cache', b && (b.kb ? `${b.kb}KB${way(b.mode)}${has(b.ns) && has(b.ramNs) ? ` (${n(b.ns)}ns/${n(b.ramNs)}ns)` : ''}` : 'not found')),
       ...row('Random access', b && has(b.ramNs) && [has(b.l1Ns) && `L1 ${+n(b.l1Ns, 1)} ns`, b.kb && has(b.ns) && `MB Cache ${+n(b.ns, 1)} ns`, `RAM ${+n(b.ramNs, 1)} ns`].filter(Boolean).join(', ')),
-      ...row('Storage Ctrl', controller(r)), ...emu,
+      ...(storage(r) || hbas(r)).map(c => [c.label, c.name]), ...row('VLB IDE', r.controllers && r.vlbIde && !r.controllers.some(c => c.name === r.vlbIde) && r.vlbIde), ...emu,
       ...(r.optionRoms || []).map(o => [o.video ? 'VGA BIOS' : 'Option ROM', rom(o) + (o.name && !o.video ? `, ${o.name}` : '')]),
       ...row('SYS BIOS', r.systemBios && has(r.systemBios.ns) && rom(r.systemBios)),
       ...videoWrites(r).map(([mode, v]) => [`VGA mode ${mode}`, `${kbs(v)}, 32 bits`]),
@@ -156,7 +168,7 @@ export function report(r) {
     for (const k of ['verify', 'read', 'write']) if (!(k === 'verify' && d.verifyMeaningless)) { sub(`Linear ${k} speed`, speed(d[k].average)); sub(`Min/Max ${k} speed`, two(speed(d[k].min), speed(d[k].max))); }
     sub('Buffered read speed', speed(d.bufferedRead)); sub('Hard Drive speed index', has(d.index) && n(d.index, 2));
   }
-  for (const [i, c] of (storage(r) || []).entries()) { put(...(i ? [] : [''])); row(`Storage Ctl${i + 1}`, c.name); for (const x of c.drives) row(x.label, [x.size, x.text].filter(Boolean).join(' ') || 'Unknown'); }
+  for (const [i, c] of (storage(r) || []).entries()) { put(...(i ? [] : [''])); row(c.label, c.name); for (const x of c.drives) row(x.label, [x.size, x.text].filter(Boolean).join(' ') || 'Unknown'); }
   put(''); row('Mainboard chipset', r.chipset || 'Unknown'); row('Mainboard model', r.board || 'Unknown'); row('BIOS vendor', r.bios && `${r.bios}${r.biosDate ? ` (${r.biosDate})` : ''}`); row('OS version', r.os);
 
   const can = d && modes(d);

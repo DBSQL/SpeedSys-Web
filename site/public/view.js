@@ -62,7 +62,7 @@ export function views(kit) {
       ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], r.isa.mhz !== null && ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
       ['PCI clock', clock(r.pciBus)], ['AGP clock', clock(r.agpBus)],
-      ['Storage controller', controller(r)], ['Video', videoCard(r)], ['Video memory', videoMemory(r)],
+      ...(r.hbas && r.hbas.length > 1 ? r.hbas.map(c => [c.label, c.name]) : [['Storage controller', controller(r)]]), ['Video', videoCard(r)], ['Video memory', videoMemory(r)],
       ...videoWrites(r).map(([mode, v]) => [`VGA ${mode} write`, kbs(v)]),
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));
@@ -165,7 +165,7 @@ export function views(kit) {
   /* All controllers and drives, not only what was tested */
   function drives(r) {
     const all = storage(r);
-    return all && card('Controllers and drives', 6, all.map(c => [el('h3', {}, c.name === 'Unknown' ? 'Unknown controller' : c.name), list(c.drives.map(x => [x.label, [x.size, x.text].filter(Boolean).join(', ') || 'Unknown']))]));
+    return all && card('Controllers and drives', 6, all.map(c => [el('h3', {}, `${c.label}: ${c.name}`), list(c.drives.map(x => [x.label, [x.size, x.text].filter(Boolean).join(', ') || 'Unknown']))]));
   }
 
   function pci(r) {

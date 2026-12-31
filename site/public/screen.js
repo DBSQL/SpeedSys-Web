@@ -14,6 +14,8 @@ export function screen(r, address = '', make = svg) {
   const add = (tag, a) => root.append(make(tag, a));
   const frame = (x, y, x2, y2) => add('rect', { x: x + .5, y: y + .5, width: x2 - x, height: y2 - y, class: 'f' });
   /* A letter every 6 dots, as wide as the font may be; y is the top of its 8 lines */
+  /* The graphs have only a left and a bottom line */
+  const corner = (x, y, x2, y2) => add('path', { d: `M${x + .5} ${y}V${y2 + .5}H${x2}`, class: 'f' });
   const text = (x, y, t, color = 'white', end = false) => {
     t = String(t);
     if (t) root.append(make('text', { x: end ? x - t.length * 6 : x, y: y + 7, class: `c-${color}${end && x > 610 ? ' over' : ''}`, textLength: t.length * 6 }, t));
@@ -30,10 +32,10 @@ export function screen(r, address = '', make = svg) {
   /* All bus clocks are in one line */
   const buses = [['ISA', r.isa], ['PCI', r.pciBus], ['AGP', r.agpBus]].filter(([, b]) => clock(b)), bus = buses.length === 1 ? `${buses[0][0]} bus clock` : '';
   /* A ROM is slow, and its time orange, if it takes twice as long as the fastest and 50 ns more */
-  const roms = x.system.flatMap(([k, v]) => { const m = /^(?:VGA BIOS|Option ROM|SYS BIOS)$/.test(k) && /^([0-9A-F]{4},[\d.]+KB)(?:,(\d+)ns)?(?:, ?(.*))?$/.exec(v); return m ? [{ kind: k[0], place: m[1], ns: m[2] && +m[2], name: m[3] || '' }] : []; });
+  const roms = x.system.flatMap(([k, v]) => { const m = /^(?:VGA BIOS|Option ROM|SYS BIOS)$/.test(k) && /^([0-9A-F]{4}, [\d.]+KB)(?:, (\d+)ns)?(?:, ?(.*))?$/.exec(v); return m ? [{ kind: k[0], place: m[1], ns: m[2] && +m[2], name: m[3] || '' }] : []; });
   const best = Math.min(...roms.map(o => o.ns || Infinity)), rom = (o, k) => {
-    const slow = o.ns >= best * 2 && o.ns - best >= 50, time = o.ns ? `,${o.ns}ns` : '', own = o.name && ` ${o.name}`;
-    return [[k, o.place + (slow ? ',' : time + own), 'white', slow ? time.slice(1) : '', 'brown', 8, 'white', slow ? own : '']];
+    const slow = o.ns >= best * 2 && o.ns - best >= 50, time = o.ns ? `, ${o.ns}ns` : '', own = o.name && ` ${o.name}`;
+    return [[k, o.place + (slow ? ', ' : time + own), 'white', slow ? time.slice(2) : '', 'brown', 8, 'white', slow ? own : '']];
   };
   const bios = (r.bios || '').replace(/,? inc\.?$/i, '').replace(/ modular bios\b/i, '');
   const drives = storage(r), ctl = hbas(r), on = ctl.length === 1 || controller(r) ? 1 : 0, boxes = [[
@@ -93,11 +95,11 @@ export function screen(r, address = '', make = svg) {
   };
 
   /* The drive */
-  frame(312, 11, 622, 271);
+  corner(312, 16, 622, 272);
   if (d) {
     const can = modes(d), graphs = [['brown', d.verifyMeaningless ? null : d.verify], ['lgray', d.write], ['yellow', d.read]].filter(([, k]) => k && k.graph && k.graph.length > 1).map(([color, k]) => [color, k.graph]);
     const max = Math.max(1, ...graphs.flatMap(g => g[1]));
-    if (graphs.length) plot(313, 12, 622, 259, step(max / 4.6), 32, [1, 2, 3, 4, 5, 6, 7].map(i => 313 + i * 38.6), (i, n) => 313 + i * 309 / (n - 1), graphs, 24);
+    if (graphs.length) plot(313, 16, 622, 259, step(max / 4.6), 32, [1, 2, 3, 4, 5, 6, 7].map(i => 313 + i * 38.6), (i, n) => 313 + i * 309 / (n - 1), graphs, 24);
     /* The time from one track to the next has a scale of its own, above the other's */
     const seek = d.trackToTrackGraph;
     if (seek && seek.length > 1) {
@@ -127,7 +129,7 @@ export function screen(r, address = '', make = svg) {
   } else text(318, 16, 'No drive was tested');
 
   /* The memory: SPEEDSYS's graph has 25 dots for each doubling of the block, from 4 KB */
-  frame(372, 280, 622, 472);
+  corner(372, 280, 622, 472);
   const m = r.memory;
   if (m) {
     const simple = steps(r), wide = simple && 249 / simple.names.length;

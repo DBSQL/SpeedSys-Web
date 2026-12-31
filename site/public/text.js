@@ -98,12 +98,12 @@ export function notes(r) {
   const own = r.more, ofDrive = ([k]) => /^(ATA |Read 1|Random 4)/.test(k), emu = r.emulator ? [['Emulator', emulator(r.emulator)]] : [];
   if (own) {   /* a text report has them itself, but the word on the emulator can be another by now */
     /* A bus that was not found is left out. PIO 0 is the slowest there is; older reports have <PIO 0 */
-    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, v.replace('<PIO 0', '~PIO 0')]), at = all.findIndex(([k]) => k === 'Random access');
+    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, (/^(VGA BIOS|SYS BIOS|Option ROM)$/.test(k) ? v.replace(/^([0-9A-F]{4}), ?([\d.]+KB)(?:, ?(\d+ns))?/, (_, ...p) => p.slice(0, 3).filter(Boolean).join(', ')) : v).replace('<PIO 0', '~PIO 0')]), at = all.findIndex(([k]) => k === 'Random access');
     all.splice(at < 0 ? all.findLastIndex(l => !ofDrive(l)) + 1 : at, 0, ...emu);
     return { system: all.filter(l => !ofDrive(l)), drive: all.filter(ofDrive) };
   }
   const c = r.cpu, b = r.mbCache, d = r.disk, a = d && d.ata, isa = r.isa;
-  const pio = p => has(p) ? `, ~PIO ${p}` : '', rom = o => `${o.segment},${o.kb}KB${has(o.ns) ? `,${o.ns}ns` : ''}`;
+  const pio = p => has(p) ? `, ~PIO ${p}` : '', rom = o => `${o.segment}, ${o.kb}KB${has(o.ns) ? `, ${o.ns}ns` : ''}`;
   const row = (label, v) => v ? [[label, v]] : [];
   return {
     system: [

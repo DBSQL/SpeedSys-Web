@@ -661,7 +661,7 @@ group('limit', async ({ dos }) => {
   const r = decode(format2()), rom = (segment, ns, video = false) => ({ segment, kb: 16, ns, video });
   Object.assign(r, { board: 'A board with a name that is much longer than its box', bios: 'Award Software International, Inc.', biosDate: '04/28/99', v86: true, optionRoms: [rom('C000', 1175, true), rom('C800', 190), rom('D000', null)], systemBios: { segment: 'F000', kb: 64, ns: 150 } });
   whole('long names', r); const l = text(r), orange = drawn(r).texts.filter(t => /c-brown/.test(t.color)).map(t => t.t).join();
-  ok('boxes: the ROMs', l.join('|').includes('VGA BIOS : C000,16KB,1175ns|Opt ROM1 : C800,16KB,190ns|Opt ROM2 : D000,16KB|SYS BIOS : F000,64KB,150ns') && orange === '1175ns', l.join('|') + orange);
+  ok('boxes: the ROMs', l.join('|').includes('VGA BIOS : C000, 16KB, 1175ns|Opt ROM1 : C800, 16KB, 190ns|Opt ROM2 : D000, 16KB|SYS BIOS : F000, 64KB, 150ns') && orange === '1175ns', l.join('|') + orange);
   ok('boxes: the BIOS and its date', l.some(t => /^BIOS : Award.*… \(04\/28\/99\)$/.test(t)) && drawn(r).texts.some(t => t.t === ' (04/28/99)' && /c-green/.test(t.color)), l.join('|'));
   ok('boxes: V86 mode', l.includes('Memory manage : V86 mode, may slow the tests'), l.join('|'));
   { const apart = b => b.every(([a], i) => !i || a - b[i - 1][1] === 8), joined = b => b.every(([a], i) => !i || a === b[i - 1][1]); ok('boxes: 8 lines apart if they fit', apart(drawn(decode(format2())).frames));
@@ -673,8 +673,13 @@ group('limit', async ({ dos }) => {
   ok('picture: a video mode in KB/s', pic('VGA mode 13h', '7609 KB/s') === 'VGA mode 13h : 7609 KB/s, 32 bits' && pic('VGA mode 101h', '117.2 MB/s') === 'VGA mode 101h : 117.2 MB/s, 32 bits');
   ok('picture: the first controller', pic('Storage Ctl1', 'VLB IDE') === 'Storage Ctrl : VLB IDE' && pic('Storage Ctl1', 'Unknown') === '' && pic('SCSI HBA1', 'BusLogic') === 'SCSI HBA1 : BusLogic');
   ok('picture: ROMs', pic('VGA BIOS', 'C000,32KB, 1175ns') === 'VGA BIOS : C000,32KB,1175ns' && pic('Opt ROM2', 'D000,16KB, 2046ns Adaptec BIOS:AHA1540') === 'Option ROM : D000,16KB,2046ns, Adaptec BIOS:AHA1540' && pic('SYS BIOS', 'F000,64KB') === 'SYS BIOS : F000,64KB' && pic('Opt ROM1', 'C800,8KB BusLogic Inc.') === 'Option ROM : C800,8KB, BusLogic Inc.');
+  ok('picture: ROMs with spaces', [['VGA BIOS', 'C000,32KB, 1175ns', 'C000, 32KB, 1175ns'], ['Opt ROM1', 'C800,10KB,10ns Symbios Logic', 'C800, 10KB, 10ns Symbios Logic'], ['SYS BIOS', 'F000,64KB', 'F000, 64KB'], ['Opt ROM2', 'C800,8KB BusLogic Inc.', 'C800, 8KB BusLogic Inc.']].every(([k, a, b]) => pic(k, a) === pic(k, b) && !/\dKB, \d|, \d+KB/.test(pic(k, b))), pic('Opt ROM1', 'C800, 10KB, 10ns Symbios Logic'));
+  { const { report: shown } = await import('../public/text.js'), of = s => parse(clean(report().replace('End of report', () => `Additional Tests\n\nVGA BIOS : C000,${s}32KB,${s}1175ns\nSYS BIOS : F000,${s}64KB,${s}129ns\nUserROM : C800,${s}10KB,${s}10ns, Symbios Logic\nOptionROM : D000,${s}8KB\n\nEnd of report`)));
+    for (const s of ['', ' ']) { const r = of(s), l = text(r).join('|'); ok(`a report: ROMs ${s ? 'with' : 'without'} spaces`, l.includes('VGA BIOS : C000, 32KB, 1175ns|Opt ROM1 : C800, 10KB, 10ns Symbios Logic|Opt ROM2 : D000, 8KB|SYS BIOS : F000, 64KB, 129ns') && /: C800, 10KB, 10ns, Symbios Logic$/m.test(shown(r)) && drawn(r).texts.filter(t => /c-brown/.test(t.color)).map(t => t.t).join() === '1175ns,129ns', l + JSON.stringify(drawn(r).texts.filter(t => /brown/.test(t.color)))); } }
+  { const all = []; screen(decode(codes['f_ok.txt']), '', (tag, a) => { if (a.class === 'f') all.push([tag, a.x, a.d].join()); return { append() {} }; });
+    ok('graphs: only a left and a bottom line', all.includes('path,,M312.5 16V272.5H622') && all.includes('path,,M372.5 280V472.5H622') && !all.some(x => /^rect,(312|372)/.test(x)) && all.includes('rect,0.5,'), all.join(' ')); }
   { const t = parse(clean(report().replace('End of report', () => 'Additional Tests\n\nUserROM           : C800,16KB,190ns, BusLogic Inc.\nOptionROM         : D000,16KB,39ns\n\nEnd of report')));
-    ok('a report: option ROMs', notes(t).system.filter(l => l[0] === 'Option ROM').map(l => l[1]).join('|') === 'C800,16KB,190ns, BusLogic Inc.|D000,16KB,39ns' && text(t).join('|').includes('Opt ROM1 : C800,16KB,') && text(t).some(l => l.endsWith(' BusLogic Inc.')), text(t).join('|')); }
+    ok('a report: option ROMs', notes(t).system.filter(l => l[0] === 'Option ROM').map(l => l[1]).join('|') === 'C800, 16KB, 190ns, BusLogic Inc.|D000, 16KB, 39ns' && text(t).join('|').includes('Opt ROM1 : C800, 16KB, ') && text(t).some(l => l.endsWith(' BusLogic Inc.')), text(t).join('|')); }
 
   /* All controllers and drives, the video card and the track-to-track graph of newer codes, put into an older one's result */
   { const { factsOf } = await import('../src/search.js'), { controller, report: shown, storage, videoCard, videoMemory } = await import('../public/text.js'), { views } = await import('../public/view.js'), { CARDS } = await import('../public/cards.js'), { large } = await import('../src/picture.js');
@@ -696,7 +701,7 @@ group('limit', async ({ dos }) => {
     const seen = []; screen(r, '', (tag, a, t) => { if (/c-dgreen/.test(a.class) && (tag === 'polyline' || a.x > 590 || a.x + (a.textLength || 0) > 600)) seen.push(t || a.points); return { append() {} }; });
     ok('seek graph: on the screen', seen[0].split(' ').length === 50 && seen.includes('(ms)') && seen.filter(t => /^[\d.]+$/.test(t)).length >= 6 && seen[0].split(' ').every(q => { const [x, y] = q.split(',').map(Number); return x >= 313 && x <= 622 && y >= 24 && y <= 259; }), JSON.stringify(seen));
     ok('the text display', /^SCSI HBA1 +: BusLogic/m.test(shown(r)) && /^VESA video memory : 4096 KB \(9089 KB\/s\)$/m.test(shown(r)) && /^T:M ATAPI +: Unknown$/m.test(shown(r)) && !/undefined|null|NaN/.test(shown(r)));
-    ok('names of ROMs from a code', notes(Object.assign(make(), { optionRoms: [{ ...rom('C800', 7), name: 'BUSLOGIC INC.' }, { ...rom('D000', 7), name: '' }] })).system.filter(x => x[0] === 'Option ROM').map(x => x[1]).join('|') === 'C800,16KB,7ns, BUSLOGIC INC.|D000,16KB,7ns');
+    ok('names of ROMs from a code', notes(Object.assign(make(), { optionRoms: [{ ...rom('C800', 7), name: 'BUSLOGIC INC.' }, { ...rom('D000', 7), name: '' }] })).system.filter(x => x[0] === 'Option ROM').map(x => x[1]).join('|') === 'C800, 16KB, 7ns, BUSLOGIC INC.|D000, 16KB, 7ns');
     ok('older codes: no list of drives', storage(decode(codes['n_81.txt'])) === null && text(decode(codes['n_81.txt'])).some(t => t.startsWith('Hard drive : ')));
     const evil = '<img src=x onerror=alert(1)>', plain = await import('../src/plain.js'), bad_ = make(); bad_.videoPci = null; bad_.videoName = evil; bad_.controllers[0].drives[0].text = evil; bad_.controllers[3].name = evil; bad_.optionRoms = [{ ...rom('C800', 7), name: evil }];
     const made = plain.unsaved('CODE', bad_), html = made instanceof Response ? await made.text() : String(made); ok('names stay text', html.includes('&#60;img') && !html.includes('<img src=x'), html.length);
@@ -736,7 +741,7 @@ group('limit', async ({ dos }) => {
     whole(`${n}, code`, code); whole(`${n}, report`, said); whole(`${n}, picture`, seen);
     const same = t => t.filter(l => !/^(Video|Opt ROM)/.test(l)).join('|').replace('(tm)', '').replace(/(VGA mode \w+ : )(\d+) KB/g, (_, k, v) => `${k}${Math.round(v / 10)}`).toUpperCase();   /* a code has no (tm), these files have MB/s with one or two decimals */
     ok(`${n}: code, report and picture look the same`, same(text(code)) === same(text(said)) && same(text(code)) === same(text(seen)), [text(code), text(said), text(seen)].map(t => t.join('|')).join('\n'));
-    const roms = r => text(r).filter(l => /^Opt ROM/.test(l)).join('|'); ok(`${n}: names of ROMs`, roms(said) === roms(seen) && /BusLogic Inc\.\|.* Adaptec BIOS:AHA1540$/.test(roms(seen)), roms(said) + roms(seen));
+    const roms = r => text(r).filter(l => /^Opt ROM/.test(l)).join('|'); ok(`${n}: names of ROMs`, roms(said) === roms(seen) && /BusLogic Inc\.\|.* Adaptec BIOS:AHA1(540|…)$/.test(roms(seen)), roms(said) + roms(seen));
   }
 }
 /* The simple memory graph of a text report: a step for each cache level */

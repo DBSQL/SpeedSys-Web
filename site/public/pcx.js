@@ -152,8 +152,9 @@ export function split(label, value) {
   if (/^VGA mode (13h|X|101h)$/.test(label) && /^\d+((\.\d)? MB| KB)\/s$/.test(value)) return [[label, `${value}, 32 bits`]];
   if (label === 'Storage Ctl1') return value === 'Unknown' ? [] : [['Storage Ctrl', value]];
   /* Newer ones have a label for each kind, "IDE HBA1", on the screen and in the report */
-  const rom = /^(VGA BIOS|SYS BIOS|Opt ROM\d)$/.test(label) && /^([0-9A-F]{4},[\d.]+KB)(?:, ?(\d+ns))?(?: (.+))?$/.exec(value);
-  if (rom) return [[label.startsWith('Opt') ? 'Option ROM' : label, rom.slice(1).filter(Boolean).join(',').replace(/,([^,]*)$/, rom[3] ? ', $1' : ',$1')]];
+  /* With and without spaces, both give the same text, as before */
+  const rom = /^(VGA BIOS|SYS BIOS|Opt ROM\d)$/.test(label) && /^([0-9A-F]{4}), ?([\d.]+KB)(?:, ?(\d+ns))?(?: (.+))?$/.exec(value);
+  if (rom) return [[label.startsWith('Opt') ? 'Option ROM' : label, rom.slice(1).filter(Boolean).join(',').replace(/,([^,]*)$/, rom[4] ? ', $1' : ',$1')]];
   if (label === 'VGA write') return [...value.matchAll(/\b(13h|X|101h) (\d+(?:\.\d)?)(?=,| MB\/s$)/g)].map(m => [`VGA mode ${m[1]}`, `${m[2]} MB/s, 32 bits`]);
   return [[label, value]];
 }

@@ -170,15 +170,19 @@ export function machine({ cpu = 'TEST 486', mhz = 66, index = 30, chipset = 'TES
   return b.code();
 }
 /* A format 2 code. Clocks are periods in 0.01 ns, 0: no such bus; video: 32-bit writes in modes 13h, X and 101h, KB/s;
- * reg and data: ns of an ATA register and of a data word */
-export function format2({ isa = 12000, isaRead = 825, pci = 3000, pciGuess = 0, agp = 1500, agpGuess = 1, video = [7608, 7600, 14336], reg = 2000, data = 2000 } = {}) {
+ * reg and data: ns of an ATA register and of a data word; tsc: MHz of the time stamp counter, null: none, undefined: an older code;
+ * id: the processor's signature and features */
+export function format2({ isa = 12000, isaRead = 825, pci = 3000, pciGuess = 0, agp = 1500, agpGuess = 1, video = [7608, 7600, 14336], reg = 2000, data = 2000, tsc, name = 'TEST FORMAT 2', id } = {}) {
   const b = new Bits();
-  b.put(2, 4).num(480).put(0, 2).text('TEST FORMAT 2').num(450).put(0, 2).num(0).put(0, 5).nums(128, 32, 512, 0, 12345, 50000);
+  b.put(2, 4).num(480).put(0, 2).text(name).num(450).put(id ? 1 : 0, 1); if (id) b.put(id[0], 28).put(id[1], 32);
+  b.put(0, 1).num(0).put(0, 5).nums(128, 32, 512, 0, 12345, 50000);
   b.text('TEST BIOS').put(0, 1).text('01/01/99').text('TEST BOARD').text('TEST CHIPSET').text('MS-DOS 6.22');
   b.nums(isa, isaRead).num(pci).put(pciGuess, 1).num(agp).put(agpGuess, 1).put(0, 1).nums(...video);
   b.put(1, 1).put(0, 1).put(0, 10).put(0, 2);
   for (let k = 0; k < 3; k++) b.nums(10000).nums(10000, 10000);
   b.put(1, 2).put(0, 1).text('TEST DRIVE').num(500).nums(...Array(16).fill(0)).put(1, 1).text('1.0').nums(512, 512, 2, 7, 3, 120, 0, 0, 0, reg, data, 0, 0).put(0, 1).nums(0, 0, 0);
   b.num(0).put(0, 4).put(0, 4).put(0, 5).num(0).put(0, 2).put(0, 5);
+  /* The newer part: no video memory, card, drives or seek graph, only the clock */
+  if (tsc !== undefined) { b.put(1, 1).nums(0, 0, 0).text('').put(0, 3).put(0, 3).num(0).put(tsc ? 1 : 0, 1); if (tsc) b.num(Math.round(tsc * 100)); }
   return b.code();
 }

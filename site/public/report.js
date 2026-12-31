@@ -105,7 +105,9 @@ export function parse(text, find) {
   const own = hbas.length === 1 || tested && tested.bios === 0 ? hbas[0] : null;
   const r = {
     version: version + (beta ? `\u03b2${beta}` : ''), beta, unverified: true, picture: !!top('Picture'), windows: /windows/i.test(top('OS version')), v86: /^Yes/.test(top('CPU is in V86 mode')),
-    cpu: { name: cpu[1], mhz: cpu[2] ? +cpu[2] : null, cpuid: (/^[0-9A-F]{4}\b/.exec(top('CPUID (TFMS)')) || [null])[0], features: (/^[0-9A-F]{8}(?=h)/.exec(top('Feature')) || [null])[0], cyrixDir: null,
+    cpu: { name: cpu[1], mhz: cpu[2] ? +cpu[2] : null, tscMHz: num(top('Frequency via TSC'), /^(\d+\.\d+) MHz/),
+      extensions: (/, (MMX:(?:Yes|No)(?: (?:IA SSE|3DNow!):(?:Yes|No))?)$/.exec(top('Frequency via TSC')) || ['', ''])[1],
+      cpuid: (/^[0-9A-F]{4}\b/.exec(top('CPUID (TFMS)')) || [null])[0], features: (/^[0-9A-F]{8}(?=h)/.exec(top('Feature')) || [null])[0], cyrixDir: null,
       multiplier: num(more('CPU multiplier')) ?? num(top('External clock'), /x (\d+(?:\.\d+)?)/), multiplierAssumed: false, l1Mode: way(l1), bugs: [], benchmark: num(top('CPU speed index')) },
     memoryMB: size(top('Total memory size')) / 1024 || null, cacheKB: [size(top('L1 Cache size')) ?? size(l1), size(top('L2 Cache size')), size(top('L3 Cache size'))],
     memoryBandwidth: num(top('Memory Bandwidth')), bios: bios[1], biosDate: bios[2] || '', board: top('Mainboard model'), eisaId: more('EISA board ID'), chipset: top('Mainboard chipset'), os: top('OS version'),

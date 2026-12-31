@@ -2,7 +2,7 @@
  * letters of 6 x 8 dots, but drawn sharp in every size. Every text is set as text. */
 import { svg } from './chart.js';
 import { DRIVES, PROCESSORS, WIDE, labels, place, scale } from './marks.js';
-import { average, clock, controller, hbas, kbs, levels, mb, modes, notes, steps, storage, videoCard, videoMemory, videoWrites } from './text.js';
+import { average, clock, controller, extensions, hbas, kbs, levels, mb, modes, notes, steps, storage, tsc, videoCard, videoMemory, videoWrites } from './text.js';
 
 const has = v => v !== null && v !== undefined;
 const step = max => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].find(s => s * p >= max * .999) * p; };
@@ -41,7 +41,7 @@ export function screen(r, address = '', make = svg) {
   const drives = storage(r), ctl = hbas(r), on = ctl.length === 1 || controller(r) ? 1 : 0, boxes = [[
     ...line('Processor', `${cut(c.name || 'Unknown', 22)}${c.mhz ? `  ${c.mhz} MHz` : ''}`), ...line('CPUID (TFMS)', c.cpuid),
     ...line('CPU cache(s)', r.cacheKB.map((kb, i) => has(kb) && `L${i + 1}-${kb} KB${i ? '' : way[c.l1Mode] || ''}`).filter(Boolean).join(', ')),
-    ...line('Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`), ...line('CPU bugs', c.bugs.join(', ')),
+    ...line('Speed via TSC', tsc(r) && `${tsc(r)}  ${extensions(r)}`.trim()), ...line('Multiplier', has(c.multiplier) && `x ${c.multiplier.toFixed(1)}`), ...line('CPU bugs', c.bugs.join(', ')),
   ], [
     ...line('Mainboard', r.board), ...line('EISA board ID', r.eisaId), ...line('BIOS', bios && cut(bios, r.biosDate ? 21 : 32), 'white', r.biosDate && ` (${r.biosDate})`, 'green'), ...line('Chipset', r.chipset), ...line('OS version', r.os),
     ...line('Emulator', val('Emulator')), ...line('MB Cache', val('MB Cache')), ...line('Memory size', has(r.memoryMB) && `${r.memoryMB} MB`),

@@ -539,9 +539,10 @@ group('limit', async ({ dos }) => {
       ...all.map(b => a !== b && up(a) === up(b) && ((a.row === b.row && a.x <= b.x && last(a) + .5 > b.x) || (out(a) > out(b) && a.at > b.x - .1 && a.at < last(b))) && `${a.name} / ${b.name}`)]).filter(Boolean);
     ok(`graduations, ${name} to ${end}, ${size.columns} columns`, !bad.length, bad.join('; '));
   }
-  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 52865, 107199, 107201, 999999.99].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,112000,112000,112000,350000,350000');
-  ok('the scales of processors', [669, 671, 2679, 2681, 90000].map(v => scale(PROCESSORS, v).end).join() === '700,2800,2800,11200,11200');
-  ok('the estimates are on the two largest scales only, and said to be that', DRIVES.filter(([, m]) => m.some(x => / \(an estimate\)$/.test(says({ name: x[0], value: x[1] })))).map(([e]) => e).join() === '112000,350000' && says({ name: 'UDMA33 Limit', value: 20000 }) === 'UDMA33 Limit: 20000 (an estimate)' && says({ name: 'SATA150 Limit', value: 105000 }) === 'SATA150 Limit: 105000 (an estimate)' && says({ name: 'QFB lct10', value: 440 }) === 'QFB lct10: 440');
+  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 52865, 107199, 107201, 999999.99].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,112000,112000,112000,1000000,1000000');
+  ok('the scales of processors', [669, 671, 2679, 2681, 10719, 10721, 90000].map(v => scale(PROCESSORS, v).end).join() === '700,2800,2800,11200,11200,22400,22400');
+  ok('the fastest marks', [PROCESSORS, DRIVES].map(s => s.at(-1)[1].at(-1).slice(0, 2)).join() === 'Core i7-4790K,11000,SATA300 Limit,620000');
+  ok('the estimates are on the two largest scales only, and said to be that', DRIVES.filter(([, m]) => m.some(x => / \(an estimate\)$/.test(says({ name: x[0], value: x[1] })))).map(([e]) => e).join() === '112000,1000000' && says({ name: 'UDMA33 Limit', value: 20000 }) === 'UDMA33 Limit: 20000 (an estimate)' && says({ name: 'SATA150 Limit', value: 105000 }) === 'SATA150 Limit: 105000 (an estimate)' && says({ name: 'QFB lct10', value: 440 }) === 'QFB lct10: 440');
   /* The same drives everywhere: wide, narrow, the simple page and the picture */
   { const { screen } = await import('../public/screen.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
     for (const [index, names] of [[2767.43, ['QFB lct10', 'Maxtor D740X']], [48602.38, ['QFB lct10', 'Maxtor D740X', ...['UDMA33 Limit', 'UDMA66 Limit', '33MHz PCI Limit', 'SATA150 Limit']]], [999999.99, ['UDMA33 Limit', 'UDMA66 Limit', '33MHz PCI Limit', 'SATA150 Limit', 'SATA300 Limit']]]) {
@@ -573,6 +574,21 @@ group('limit', async ({ dos }) => {
     ok(`memory graph, ${f}`, mem.length === (graphs || (r.memory?.readMMX ? 2 : 1)) && mem.every(c => c.x.length === n && c.places.length === n && c.places[0] === 0 && c.places.at(-1) === 1 && c.places.every((p, i) => !i || p > c.places[i - 1]) && c.series.every(s => s.points.length === n) && new Set(c.x).size === n
       && c.ticks.map(([i, x]) => x).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB'), JSON.stringify(mem[0]?.ticks));
   }
+}
+/* The clock of the time stamp counter: from codes, reports and pictures, or not at all */
+{ const { report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { fromPicture, unpack } = await import('../public/pcx.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  const page = r => { let v; const el = (tag, p, ...k) => k.flat(9).join(''); views({ el, card: (t, o, ...k) => k, bar: () => '', lineChart: () => '', list: l => { for (const x of l) if (x && x[0] === 'Speed via TSC') v = x[1]; } }).result(r); return v; };
+  const box = r => { const t = []; screen(r, '', (tag, a, s) => { if (s && a.x < 300) t.push(s); return { append() {} }; }); const i = t.indexOf('Speed via TSC'); return i < 0 ? undefined : [t[i + 1].slice(2), t[i - 2], t[i + 2]]; };
+  const is = (what, r, mhz, more = '') => { const b = box(r), line = /^Frequency via TSC : (.*)$/m.exec(shown(r));
+    ok(`TSC, ${what}`, mhz === null ? !b && !line && page(r) === undefined : b && b[0] === `${mhz} MHz${more && '  ' + more}` && line?.[1] === `${mhz} MHz` && page(r) === `${mhz} MHz`, JSON.stringify([b, line && line[0], page(r)])); return b; };
+  const amd = (name, sign, mhz = 1830) => decode(format2({ tsc: mhz, name, id: [sign, 0x0383FBFF] }));
+  is('an older code', decode(format2()), null); is('a processor without one', decode(format2({ tsc: null })), null); is('no CPUID', decode(format2({ tsc: 350 })), '350.00');
+  { const b = is('Intel', decode(format2({ tsc: 350, name: 'INTEL PENTIUM(R) II', id: [0x651, 0x0183F9FB] })), '350.00', 'MMX:Yes IA SSE:No'); ok('TSC: its place', b && b[1] === 'CPU cache(s)' && b[2] !== 'CPU cache(s)', b); }
+  is('Intel with SSE', decode(format2({ tsc: 2999.66, name: 'INTEL CORE2', id: [0x10676, 0xBFEBFBFF] })), '2999.66', 'MMX:Yes IA SSE:Yes'); is('Intel without MMX', decode(format2({ tsc: 132.95, name: 'INTEL PENTIUM(R)', id: [0x52C, 0x1BF] })), '132.95', 'MMX:No IA SSE:No');
+  is('Athlon', amd('AMD ATHLON(TM)XP', 0x6A0), '1830.00', 'MMX:Yes 3DNow!:Yes'); is('K6-2', amd('AMD K6(TM)-2', 0x58C), '1830.00', 'MMX:Yes 3DNow!:Yes'); is('K6', amd('AMD K6(TM)', 0x562), '1830.00', 'MMX:Yes 3DNow!:No'); is('not known', amd('CYRIX M II', 0x601), '1830.00', 'MMX:Yes');
+  const of = v => parse(clean(report().replace('External clock', () => `Frequency via TSC : ${v}\nExternal clock`)));
+  is('a report', of('1102.48 MHz'), '1102.48', 'MMX:Yes'); is('a report with more behind it', of('2999.66 MHz (Overclocking: +328.52%)'), '2999.66', 'MMX:Yes'); is('a report without one', parse(clean(report())), null); is('a report, damaged', of('MHz'), null);
+  for (const [f, mhz, more] of [['drive480', '120.00', 'MMX:No IA SSE:No'], ['hdd478', '1837.50', 'MMX:Yes 3DNow!:Yes'], ['format2', null]]) is(`the picture ${f}`, parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at(`pictures/${f}.pcx`))))))), mhz, more);
 }
 /* Bus clocks and video memory, from format 2 codes and from reports */
 { const { notes, report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { factsOf } = await import('../src/search.js'), { split } = await import('../public/pcx.js');

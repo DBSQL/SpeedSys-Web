@@ -185,6 +185,8 @@ export function fromPicture(image) {
   const left = lines(all, 9, 304, 12, five ? 286 : 244), find = (re, from = left) => { for (const l of from) { const m = re.exec(l.text); if (m) return m; } return null; };
   const value = (re, ok) => { const m = find(re), v = m ? m[1].trim() : ''; return ok && !ok.test(v) ? '' : v; };
   put('Processor', value(/^Processor ?: ?(.*)/).replace(/\(tm\) (?=XP|III)/, '(tm)').replace(/ ?\?/g, '') || 'Unknown');
+  const tsc = find(/^Speed via TSC ?: ?(\d+\.\d+ MHz)(?: MMX\W*(?:tm\W+)?(Yes|No))?(?: (IA SSE|3DNow!)\W*(?:tm\W+)?(Yes|No))?/);
+  if (tsc) put('Frequency via TSC', tsc[1] + (tsc[2] ? `, MMX:${tsc[2]}${tsc[3] ? ` ${tsc[3]}:${tsc[4]}` : ''}` : ''));
   const clock = find(/^Extern\. clock ?: ?(\d+\.\d+ MHz) x\D{0,3}(\d+\.\d+)$/); if (clock) put('External clock', `${clock[1]} x ${clock[2]}`); put('CPUID (TFMS)', value(/^CPUID \(TFMS\) ?: ?(.*)/));
   const caches = value(/^CPU cache\(s\) ?: ?(.*)/).split(/, ?/).map(s => /^L(\d)-(\d+ [KM]B)( W[TB])?$/.exec(s)).filter(Boolean);
   for (const [, n, size, way] of caches) { put(`L${n} Cache size`, size); if (n === '1' && way) note('CPU L1 cache', size + way); }

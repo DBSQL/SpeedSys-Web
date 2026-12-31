@@ -90,6 +90,17 @@ export const pciControllers = r => [...new Set(r.pci.map(named).filter(Boolean))
 
 /* A bus clock; ~ if it was only worked out from another bus */
 export const clock = b => b && has(b.mhz) ? `${b.estimated ? '~' : ''}${n(b.mhz, 2)} MHz` : null;
+/* The clock measured with the time stamp counter; the name's MHz is a rounded or nominal one */
+export const tsc = r => r.cpu.tscMHz ? `${n(r.cpu.tscMHz, 2)} MHz` : null;
+/* What SPEEDSYS shows behind it: MMX, and SSE of an Intel or 3DNow! of an AMD processor. Codes and reports don't have the
+ * bit for 3DNow!, but the signature tells it: K6-2 and later, and all Athlons. Of others it is not known, and left out */
+export function extensions(r) {
+  const c = r.cpu, yes = x => x ? 'Yes' : 'No', bits = parseInt(c.features, 16), id = parseInt(c.cpuid, 16), family = id >> 8 & 15, model = id >> 4 & 15;
+  if (c.extensions) return c.extensions;   /* read from a picture */
+  if (!c.features) return '';
+  const now = !/^AMD/i.test(c.name) || !c.cpuid ? null : family === 6 || family === 15 && !(id >> 20) ? true : family !== 5 ? null : model >= 8 ? true : model < 4 || model === 6 || model === 7 ? false : null;
+  return [`MMX:${yes(bits & 1 << 23)}`, /^Intel/i.test(c.name) ? `IA SSE:${yes(bits & 1 << 25)}` : now !== null ? `3DNow!:${yes(now)}` : ''].filter(Boolean).join(' ');
+}
 /* The tested ways to write video memory, as [mode, KB/s] */
 export const videoWrites = r => r.video ? [['13h', r.video.mode13h], ['X', r.video.modeX], ['101h', r.video.mode101h]].filter(([, v]) => has(v)) : [];
 
@@ -153,7 +164,7 @@ export function report(r) {
   put(rule, `System Speed Test  Ver ${r.version}`, rule, '');
   if (!r.picture) row('CPU is in V86 mode', r.v86 ? 'Yes' : 'No'); if (r.windows) row('Windows', 'Yes');
   row('Processor', `${c.name || 'Unknown'}${c.mhz ? `  ${c.mhz} MHz` : ''}`);
-  row('CPUID (TFMS)', c.cpuid);
+  row('Frequency via TSC', tsc(r)); row('CPUID (TFMS)', c.cpuid);
   row('Feature', c.features && `${c.features}h  MMX(tm):${parseInt(c.features, 16) & 0x800000 ? 'Yes' : 'No'}`);
   r.cacheKB.forEach((kb, i) => row(`L${i + 1} Cache size`, has(kb) && `${kb} KB`));
   row('CPU speed index', has(c.benchmark) && n(c.benchmark, 2));

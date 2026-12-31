@@ -4,7 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
-import { VENDORS, clock, controller, kbs, module, steps, storage, tenths, videoCard, videoMemory, videoWrites } from './text.js';
+import { VENDORS, clock, controller, kbs, module, steps, storage, tenths, videoCard, videoMemory, videoWrites, tsc } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -39,6 +39,7 @@ export function views(kit) {
     return card('Processor', 1, list([
       ['Name', c.name || 'Unknown'],
       ['Clock', unit(c.mhz, 'MHz')],
+      tsc(r) && ['Speed via TSC', tsc(r)],
       c.multiplier !== null && ['Multiplier', `${fmt(c.multiplier, 2)}x`, c.multiplierAssumed && flag('assumed')],
       (l1 !== null || c.l1Mode) && ['L1 cache', [l1 !== null ? size(l1) : '', c.l1Mode || ''].filter(Boolean).join(', ')],
       l2 !== null && ['L2 cache (CPU)', size(l2)],

@@ -541,7 +541,7 @@ group('limit', async ({ dos }) => {
   }
   ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 52865, 107199, 107201, 999999.99].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,112000,112000,112000,1000000,1000000');
   ok('the scales of processors', [669, 671, 2679, 2681, 10719, 10721, 90000].map(v => scale(PROCESSORS, v).end).join() === '700,2800,2800,11200,11200,22400,22400');
-  ok('the fastest marks', [PROCESSORS, DRIVES].map(s => s.at(-1)[1].at(-1).slice(0, 2)).join() === 'Core i7-4790K,11000,SATA300 Limit,620000');
+  ok('the fastest marks', [PROCESSORS, DRIVES].map(s => s.at(-1)[1].at(-1).slice(0, 2)).join() === 'i7-4790K,11000,SATA300 Limit,620000');
   ok('the estimates are on the two largest scales only, and said to be that', DRIVES.filter(([, m]) => m.some(x => / \(an estimate\)$/.test(says({ name: x[0], value: x[1] })))).map(([e]) => e).join() === '112000,1000000' && says({ name: 'UDMA33 Limit', value: 20000 }) === 'UDMA33 Limit: 20000 (an estimate)' && says({ name: 'SATA150 Limit', value: 105000 }) === 'SATA150 Limit: 105000 (an estimate)' && says({ name: 'QFB lct10', value: 440 }) === 'QFB lct10: 440');
   /* The same drives everywhere: wide, narrow, the simple page and the picture */
   { const { screen } = await import('../public/screen.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');

@@ -191,7 +191,7 @@ export function fromPicture(image) {
   put('CPU speed index', index('Processor benchmark'));
   const memory = left.map(l => /^Memory (?!Bandwidth|speed)(.*?) ?: ?(\d+ [KM]B)\b/.exec(l.text)).find(Boolean); put('Total memory size', memory && memory[2]);
   put('Memory Bandwidth', value(/^Mem(?:ory)? (?:bandwidth|speed) ?: ?(.*)/i, SPEED));
-  const video = value(/^(?:AGP|PCI)[^:]*: ?(.*)/) || value(/^Video ?: ?(.*)/) || value(/^VESA OEM ?: ?(.*)/); put('PCI Video', video.replace(/ ?\S*\?$/, ''));   /* cut off at the frame */
+  const video = value(/^(?:AGP|PCI)(?!\/| bus)[^:]*: ?(.*)/) || value(/^Video ?: ?(.*)/) || value(/^VESA OEM ?: ?(.*)/); put('PCI Video', video.replace(/ ?\S*\?$/, ''));   /* cut off at the frame */
 
   /* The drives, and which one was tested */
   const box = c => lines(all, 313, 622, 12, 272, c), head = box(15).map(l => /^HDD ?(\d) ?(?:<(.*?)>?)?( FAST| FULL|$)/.exec(l.text)).find(Boolean);

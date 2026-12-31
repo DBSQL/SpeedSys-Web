@@ -3,7 +3,7 @@
  * For each length of the scale: name, value, column and row of the label on wide screens, the same on narrow ones.
  * Rows count from the top: two above the bar and two below, or three on narrow screens, where drives have
  * no capacity. The places are SPEEDSYS's, except where its lines ran through labels.
- * The values of a "Fast SSD" are estimates, not measurements: nasm/README.md, "Drive bar". */
+ * The values of a "Limit" are estimates, not measurements: nasm/README.md, "Drive bar". */
 export const WIDE = { columns: 60, lanes: 2 }, NARROW = { columns: 46, lanes: 3 };
 export const PROCESSORS = [
   [700, [
@@ -78,21 +78,20 @@ export const DRIVES = [
     ['QFB lct10(13.99 GB)', 440, 4, 2, 3, 3],
     ['Maxtor D740X(37.28 GB)', 950, 7, 1, 5, 2],
   ]],
-  [84000, [
-    ['QFB lct10(13.99 GB)', 440, 2, 3, 2, 2],
-    ['Maxtor D740X(37.28 GB)', 950, 2, 1, 3, 3],
-    ['Fast SSD @ UDMA33', 20000, 16, 2, 13, 2],
-    ['Fast SSD @ UDMA66', 37000, 27, 1, 22, 4],
-    ['Fast SSD @ UDMA100', 52000, 38, 3, 27, 3],
-    ['Fast SSD @ UDMA133', 66000, 39, 0, 28, 1],
+  [112000, [
+    ['QFB lct10(13.99 GB)', 440, 2, 3, 2, 1],
+    ['Maxtor D740X(37.28 GB)', 950, 2, 0, 2, 2],
+    ['UDMA33 Limit', 20000, 12, 2, 10, 3],
+    ['UDMA66 Limit', 37000, 21, 1, 17, 2],
+    ['33MHz PCI Limit', 85000, 41, 1, 31, 2],
+    ['SATA150 Limit', 105000, 44, 2, 33, 3],
   ]],
-  [448000, [
-    ['Fast SSD @ UDMA33', 20000, 4, 0, 4, 0],
-    ['Fast SSD @ UDMA66', 37000, 6, 3, 6, 1],
-    ['Fast SSD @ UDMA133', 66000, 7, 1, 9, 2],
-    ['Fast SSD @ SATA150', 105000, 15, 2, 13, 4],
-    ['Fast SSD @ SATA300', 210000, 29, 1, 23, 3],
-    ['Fast SSD @ SATA600', 420000, 39, 2, 28, 2],
+  [350000, [
+    ['UDMA33 Limit', 20000, 5, 0, 5, 1],
+    ['UDMA66 Limit', 37000, 8, 3, 7, 2],
+    ['33MHz PCI Limit', 85000, 16, 1, 13, 4],
+    ['SATA150 Limit', 105000, 19, 2, 16, 3],
+    ['SATA300 Limit', 210000, 37, 1, 29, 2],
   ]],
 ];
 
@@ -104,7 +103,7 @@ export function scale(sets, v) {
   return { end, marks };
 }
 /* A label and its value in words */
-export const says = m => `${m.name}: ${m.value}${/^Fast SSD/.test(m.name) ? ' (an estimate)' : ''}`;
+export const says = m => `${m.name}: ${m.value}${/ Limit$/.test(m.name) ? ' (an estimate)' : ''}`;
 /* The labels for one of the two sizes: text, value, place of the line, column, row */
 export const labels = ({ end, marks }, { columns, lanes }) => marks.map(([name, value, x, row, nx, nrow]) => lanes === 2
   ? { name, value, at: place(value, end, columns), x, row } : { name: name.replace(/\(.*/, ''), value, at: place(value, end, columns), x: nx, row: nrow });

@@ -180,7 +180,7 @@ or in PowerShell without Node.js:
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
 | `src/similar.sql` | The columns that tell what is similar, for a database from before the comparison used them; to run once |
 | `public/emulator.js` | The rules for the emulator tag |
-| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars (those of a "Fast SSD" are estimates, not measurements), `report.js` reads text reports, `pcx.js` pictures, `password.js` has the password forms, `name.js` checks names |
+| `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars (those of a "Limit" are estimates, not measurements), `report.js` reads text reports, `pcx.js` pictures, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
 | `local.mjs`, `start.cmd` | Runs it all here, in place of Cloudflare |
 | `wrangler.jsonc` | Cloudflare's settings |

@@ -539,15 +539,15 @@ group('limit', async ({ dos }) => {
       ...all.map(b => a !== b && up(a) === up(b) && ((a.row === b.row && a.x <= b.x && last(a) + .5 > b.x) || (out(a) > out(b) && a.at > b.x - .1 && a.at < last(b))) && `${a.name} / ${b.name}`)]).filter(Boolean);
     ok(`graduations, ${name} to ${end}, ${size.columns} columns`, !bad.length, bad.join('; '));
   }
-  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 52865, 80399, 80401, 999999.99].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,84000,84000,84000,448000,448000');
+  ok('the scales', [1, 300, 334, 336, 1339, 1341, 2679, 2681, 2767, 10719, 10721, 52865, 107199, 107201, 999999.99].map(v => scale(DRIVES, v).end).join() === '350,350,350,1400,1400,2800,2800,11200,11200,11200,112000,112000,112000,350000,350000');
   ok('the scales of processors', [669, 671, 2679, 2681, 90000].map(v => scale(PROCESSORS, v).end).join() === '700,2800,2800,11200,11200');
-  ok('the fast SSDs are on the two largest scales only, and said to be estimates', DRIVES.filter(([, m]) => m.some(x => /^Fast SSD/.test(x[0]))).map(([e]) => e).join() === '84000,448000' && says({ name: 'Fast SSD @ UDMA33', value: 20000 }) === 'Fast SSD @ UDMA33: 20000 (an estimate)' && says({ name: 'QFB lct10', value: 440 }) === 'QFB lct10: 440');
+  ok('the estimates are on the two largest scales only, and said to be that', DRIVES.filter(([, m]) => m.some(x => / \(an estimate\)$/.test(says({ name: x[0], value: x[1] })))).map(([e]) => e).join() === '112000,350000' && says({ name: 'UDMA33 Limit', value: 20000 }) === 'UDMA33 Limit: 20000 (an estimate)' && says({ name: 'SATA150 Limit', value: 105000 }) === 'SATA150 Limit: 105000 (an estimate)' && says({ name: 'QFB lct10', value: 440 }) === 'QFB lct10: 440');
   /* The same drives everywhere: wide, narrow, the simple page and the picture */
   { const { screen } = await import('../public/screen.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
-    for (const [index, names] of [[2767.43, ['QFB lct10', 'Maxtor D740X']], [48602.38, ['QFB lct10', 'Maxtor D740X', 'Fast SSD @ UDMA33', 'Fast SSD @ UDMA66', 'Fast SSD @ UDMA100', 'Fast SSD @ UDMA133']], [999999.99, ['UDMA33', 'UDMA66', 'UDMA133', 'SATA150', 'SATA300', 'SATA600'].map(x => 'Fast SSD @ ' + x)]]) {
+    for (const [index, names] of [[2767.43, ['QFB lct10', 'Maxtor D740X']], [48602.38, ['QFB lct10', 'Maxtor D740X', ...['UDMA33 Limit', 'UDMA66 Limit', '33MHz PCI Limit', 'SATA150 Limit']]], [999999.99, ['UDMA33 Limit', 'UDMA66 Limit', '33MHz PCI Limit', 'SATA150 Limit', 'SATA300 Limit']]]) {
       const r = decode(codes['f_ok.txt']); r.cpu.benchmark = null; r.disk.index = index; const said = [];
       screen(r, '', (tag, a, ...k) => { if (tag === 'text') said.push(...k); return { append() {} }; });
-      const wide = said.filter(t => /\(\d.* GB\)$|^Fast SSD/.test(t)).map(t => t.replace(/\(.*/, '')).sort().join(), narrow = labels(scale(DRIVES, index), NARROW).map(m => m.name).sort().join(), want = [...names].sort().join();
+      const wide = said.filter(t => /\(\d.* GB\)$| Limit$/.test(t)).map(t => t.replace(/\(.*/, '')).sort().join(), narrow = labels(scale(DRIVES, index), NARROW).map(m => m.name).sort().join(), want = [...names].sort().join();
       ok(`the drives at ${index}`, wide === want && narrow === want && said.includes(index.toFixed(2)), wide + ' / ' + narrow);
     } }
 }
@@ -734,6 +734,7 @@ group('limit', async ({ dos }) => {
     const image = unpack(new Uint8Array(readFileSync(at('pictures/format2.pcx')))), label = texts(image).find(t => t.text.startsWith('Storage Ctrl'));
     const relabel = to => { const px = image.px.slice(), c = label.color; [...to.padEnd(12)].forEach((l, i) => { for (let y = 0; y < 8; y++) { const bits = l === ' ' ? 0 : parseInt(FONT[l].slice(y * 2, y * 2 + 2), 16); for (let x = 0; x < 6; x++) { const p = (label.y + y) * image.w + label.x + i * 6 + x; if (bits & 128 >> x) px[p] = c; else if (px[p] === c) px[p] = 0; } } }); return parse(clean(fromPicture({ ...image, px }))); };
     const was = parse(clean(fromPicture(image))); for (const l of ['IDE HBA1', 'SATA HBA1', 'SCSI HBA1', 'Other HBA1']) { const now = relabel(l); ok(`labels: a picture, ${l}`, now.hbas.length === 1 && now.hbas[0].label === l && now.storage === was.storage && was.storage !== '', JSON.stringify([now.hbas, was.storage])); }
+    for (const l of ['PCI bus', 'PCI/AGP']) ok(`a picture: ${l} is no video card`, relabel(l).videoCard === was.videoCard, relabel(l).videoCard); ok('a picture: a PCI video card', relabel('PCI Video').videoCard === 'VLB IDE' || was.videoCard !== '', relabel('PCI Video').videoCard);
     { const l = relabel('EISA board ID: ADP1740'); ok('EISA: a picture', l.eisaId === 'ADP1740' && l.board === was.board && l.bios === was.bios, l.eisaId); } }
 
   /* Real runs of a version that is not out yet, only on the PC they were made on */

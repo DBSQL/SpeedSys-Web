@@ -54,8 +54,9 @@ Checked with 370 pictures from 4.78 to 4.80 beta 1 that have a text report besid
 - **Screen**: SPEEDSYS's graphics screen, 640 x 480, drawn as SVG (`public/screen.js`).
 - **Report**: the text report as DOS shows it (`public/text.js`), made from the code. What a code doesn't have,
   like the test's date or the names of PCI devices, is left out.
-- **Compare**: where each number is among the newest 2,000 results, and the averages of the same processor, chipset, drive and
-  controller (`public/compare.js`). Works before submitting too, and saves nothing.
+- **Compare**: where each number is among similar ones of the newest 2,000 results, and the averages of the same processor, chipset,
+  drive and controller in them (`public/compare.js`). For the processor and the memory, similar is the same generation with half to
+  twice the clock; for the drive, flash or a hard disk with a quarter to four times the size (`LIKE` in `src/search.js`). Works before submitting too, and saves nothing.
 - **Phone**: the easy one with one column. Only offered on small screens, where it comes first.
 
 Old browsers get the simple page.
@@ -68,7 +69,8 @@ one in chats that make previews. `src/picture.js` draws them for each request; b
 
 ## Search and charts
 
-`/search` finds results by processor, chipset, drive controller, drive, mainboard, video card or any words;
+`/search` finds results by processor, chipset, drive controller, drive, mainboard, video card or any words, and shows
+the newest 100, or the 100 fastest when sorted by a number (`FOUND` in `src/search.js`);
 `/charts` shows the averages. Both are the same in every browser. They use the table `facts`, which `src/search.js` fills from the
 codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` or a list of names changes. Tests under Windows or in V86 mode
 are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
@@ -176,6 +178,7 @@ or in PowerShell without Node.js:
 | `src/admin.js` | The page to hide and delete results, remove names, set emulator tags, and see IP addresses and browsers |
 | `src/schema.sql` | The database |
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
+| `src/similar.sql` | The columns that tell what is similar, for a database from before the comparison used them; to run once |
 | `public/emulator.js` | The rules for the emulator tag |
 | `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars, `report.js` reads text reports, `pcx.js` pictures, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
@@ -196,6 +199,7 @@ Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `s
 **before** the deploy; the old Worker goes on working with them:
 
     npx wrangler d1 execute speedsys --remote --file src/emulator.sql
+    npx wrangler d1 execute speedsys --remote --file src/similar.sql
 
 It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in
 PowerShell, use it for this window, and get wrangler if `node_modules` is missing:

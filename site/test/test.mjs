@@ -193,7 +193,7 @@ group('search and compare', async ({ site, post, adm }) => {
   let r = await get('/search'); ok('search: everything', r.status === 200 && found(r) === 5 && r.text.includes('5 results'), found(r));
   ok('it knows what there is', r.text.includes('<option value="OPTI 82C495">') && r.text.includes('<option value="QDI QD6500">'));
   for (const [q, n] of [['cpu=am5x86', 3], ['cpu=Am5x86(tm)+133', 2], ['chipset=82c495', 1], ['storage=qd6500', 1], ['storage=piix3', 1], ['drive=fireball&cpu=pentium', 1], ['q=8086:7010', 1], ['q=fireball+amd', 1], ['q=ms-dos+6.22', 4],
-    ['drive=100%25', 1], ['drive=%25', 1], ['cpu=_', 0], ['cpu=%27+OR+1=1', 0], ['cpu=am5x86&checked=1', 2], ['chipset=nothing', 0], ['sort=nonsense', 5], ['page=1', 0], ['page=-3', 5]]) ok(`search: ${q}`, found(await get('/search?' + q)) === n, found(await get('/search?' + q)));
+    ['drive=100%25', 1], ['drive=%25', 1], ['cpu=_', 0], ['cpu=%27+OR+1=1', 0], ['cpu=am5x86&checked=1', 2], ['chipset=nothing', 0], ['sort=nonsense', 5], ['page=1', 5]]) ok(`search: ${q}`, found(await get('/search?' + q)) === n, found(await get('/search?' + q)));
   const order = async s => (await get('/search?checked=1&sort=' + s)).text.match(/\/r\/(\w{8})/g).map(x => sent.findIndex(a => a.id === x.slice(3))).join('');
   ok('fastest first', await order('cpu_index') === '2103', await order('cpu_index')); ok('shortest first', (await order('disk_access')).startsWith('2'), await order('disk_access'));
   r = await get('/search?cpu=%22%3E%3Cscript%3Ealert(1)%3C/script%3E'); ok('what is typed stays text', r.status === 200 && !r.text.includes('<script>alert'));
@@ -202,7 +202,7 @@ group('search and compare', async ({ site, post, adm }) => {
   for (const p of ['/charts?what=storage&by=disk_read', '/charts?what=drive&by=disk_access', '/charts?what=x&by=y', '/charts?what=constructor&by=__proto__']) ok(p, (await get(p)).status === 200);
   const cmp = async (body, origin = site) => { const x = await fetch(site + '/api/compare', { method: 'POST', body, headers: { Origin: origin } }); return { status: x.status, ...await x.json() }; };
   let a = await cmp(machine(all[1])), m = a.all.find(x => x.name === 'Processor benchmark');
-  ok('compare: not with itself, not with Windows', m.n === 3 && m.own === 48 && !m.values.includes(48) && !m.values.includes(5), JSON.stringify(m));
+  ok('compare: not with itself, not with Windows', m.n === 1 && m.own === 48 && !m.values.includes(48) && !m.values.includes(5), JSON.stringify(m));
   ok('compare: the same processor', m.same[0].n === 1 && m.same[0].mean === 44, JSON.stringify(m.same)); const t = a.all.find(x => x.lower); ok('compare: less is better', t.better === 0 && t.own === 30, JSON.stringify(t));
   const before = found(await get('/search')); a = await cmp(machine({ cpu: 'NEVER SAVED', index: 1e6 })); ok('compare saves nothing', a.all[0].better === 1 && found(await get('/search')) === before);
   ok('compare: a report', (await cmp(report('Other'))).all.length > 2); ok('compare: a damaged code', (await cmp('ABC')).status === 400); ok('it says what to do', /damaged or cut off\. Copy the report/.test((await cmp('ABC')).error) && /newer SPEEDSYS/.test(trouble(new Error('This page does not know format 2'))));
@@ -498,11 +498,32 @@ group('emulators', async () => {
     ok(`display: ${what}`, at(`Emulator          : ${want}`, r) && texts(r).some(([x, y, s], i, l) => x === 18 && s === 'Emulator' && l[i + 1][1] === y && l[i + 1][2] === ': ' + want), JSON.stringify([shown(r).match(/Emul.*/), texts(r).filter(x => x[0] < 310)])); }
   const off = judged(parse(clean(more('Emulator          : 86Box'))), { ruling: 0 }); ok('display: overruled', at('', off) && !texts(off).some(x => /Emulator/.test(x[2])));
 }),
+group('similar ones', async () => {
+  const { factsOf, compare, keep } = await import('../src/search.js'), { decode } = (await import('../../web/speedsys-code.js')).default, env = environment(':memory:', 'x'), f = (name, cpuid, mhz) => { const r = decode(machine({})); Object.assign(r.cpu, { name, cpuid, mhz }); return factsOf(r); };
+  for (const [name, id, want] of [['AMD AM5X86', '04E4', 4], ['CYRIX CX486DLC', null, 4], ['INTEL 386DX', null, 3], ['INTEL PENTIUM', '052C', 5], ['AMD K6-2', '058C', 5], ['CYRIX M II', '0601', 5], ['INTEL PENTIUM II', '0651', 6], ['AMD ATHLON XP', '06A0', 6], ['INTEL PENTIUM 4', '0F29', 15], ['INTEL PENTIUM III', null, 6], ['WHO KNOWS', null, null], [null, null, null]]) ok(`class: ${name} ${id}`, f(name, id, 100).cpu_class === want, f(name, id, 100).cpu_class);
+  const add = async (id, change) => { const r = decode(machine({})); change(r); await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, 1, ?, ?, ?)').bind(id, id, 'web', '', '').run(); await keep(env, id, r).run(); };
+  const cpu = (name, mhz, benchmark) => r => { Object.assign(r.cpu, { name, mhz, benchmark }); }, disk = (sizeMB, randomAccessMs, average) => r => { r.disk.sizeMB = sizeMB; r.disk.randomAccessMs = randomAccessMs; r.disk.read.average = average; };
+  await add('a1', r => { cpu('INTEL 486DX2', 66, 25)(r); disk(500, 20, 2000)(r); }); await add('a2', r => { cpu('AMD AM5X86', 133, 48)(r); disk(16000, .5, 9000)(r); }); await add('a3', r => { cpu('INTEL PENTIUM', 100, 80)(r); disk(4000, .8, 4000)(r); }); await add('a4', r => { cpu('INTEL 486SX', 25, 10)(r); disk(160000, 14, 50000)(r); });
+  const of = async change => { const r = decode(machine({})); change(r); const { all } = await compare(env, 'own', r, decode); return name => { const x = all.find(y => y.name === name); return [x.values.join(), x.like]; }; };
+  let g = await of(r => { cpu('AMD AM486DX4', 100, 37)(r); disk(8000, 1, 5000)(r); });
+  ok('similar: processors', JSON.stringify(g('Processor benchmark')) === '["25,48","486 class, 50 to 200 MHz"]', JSON.stringify(g('Processor benchmark'))); ok('similar: flash with flash', JSON.stringify(g('Linear read')) === '["4000,9000","SSDs and memory cards, 1.95 GB to 31.25 GB"]', JSON.stringify(g('Linear read')));
+  g = await of(r => { cpu('INTEL 486DX', 33, 15)(r); disk(1000, 18, 3000)(r); }); ok('similar: half and double count', g('Processor benchmark')[0] === '10,25', JSON.stringify(g('Processor benchmark'))); ok('similar: disks of about the same size', g('Linear read')[0] === '2000' && g('Linear read')[1] === 'hard disks, 250 MB to 3.91 GB', JSON.stringify(g('Linear read')));
+  g = await of(r => { cpu('AMD ATHLON XP', 1800, 1300)(r); disk(8000, null, 5000)(r); r.disk.averageSeekMs = null; }); ok('similar: none yet', g('Processor benchmark')[0] === '' && /^Pentium Pro, II, III or Athlon class/.test(g('Processor benchmark')[1])); ok('similar: not known, then all', g('Linear read')[0] === '2000,4000,9000,50000' && g('Linear read')[1] === null, JSON.stringify(g('Linear read')));
+  g = await of(cpu('INTEL 486', null, 20)); ok('similar: no clock, then all of the class', g('Processor benchmark')[0] === '10,25,48' && g('Processor benchmark')[1] === '486 class');
+}),
+group('the newest 100', async () => {
+  const { keep } = await import('../src/search.js'), { decode } = (await import('../../web/speedsys-code.js')).default, env = environment(':memory:', 'x');
+  const add = async i => { const id = 'n' + String(i).padStart(7, '0'), r = decode(machine({})); r.cpu.benchmark = 1000 - i; r.disk.randomAccessMs = i; await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, ?, ?, ?, ?)').bind(id, id, i, 'web', 'X', '').run(); await keep(env, id, r).run(); };
+  const get = async q => { const t = await (await worker.fetch(new Request('https://dbcc.net/search' + q, { headers: { 'CF-Connecting-IP': '10.3.0.1' } }), env)).text(), ids = t.match(/\/r\/n\d{7}/g).map(x => +x.slice(4)); return [ids.length, ids[0], ids.at(-1), (t.match(/The 100 \w+ of \d+ results|\d+ results/) || [])[0], /page=|>Next/.test(t)].join(); };
+  for (let i = 1; i <= 100; i++) await add(i);
+  ok('100 are all shown', await get('') === '100,100,1,100 results,false', await get('')); for (let i = 101; i <= 103; i++) await add(i);
+  for (const [q, want] of [['', '100,103,4,The 100 newest of 103 results,false'], ['?page=1', '100,103,4,The 100 newest of 103 results,false'], ['?sort=cpu_index', '100,1,100,The 100 fastest of 103 results,false'], ['?sort=disk_access', '100,1,100,The 100 shortest of 103 results,false']]) ok(`more than 100: ${q}`, await get(q) === want, await get(q));
+}),
 group('an older database', async () => {
-  /* What the live one goes through: the tables as they were, then src/emulator.sql */
-  const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(':memory:'), now = readFileSync(at('../src/schema.sql'), 'utf8'), old = now.replace(/^  (said|ruling|emulator) .*\n/gm, '').replace(/,( *--.*\n\);)/, '$1');
+  /* What the live one goes through: the tables as they were, then src/emulator.sql and src/similar.sql */
+  const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(':memory:'), now = readFileSync(at('../src/schema.sql'), 'utf8'), old = now.replace(/^  (said|ruling|emulator|cpu_class|cpu_mhz|disk_flash|disk_mb) .*\n/gm, '').replace(/,( *--.*\n\);)/, '$1');
   const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(x => x.name).sort().join();
-  db.exec(old); const before = columns('results'); db.exec(readFileSync(at('../src/emulator.sql'), 'utf8')); const got = columns('results') + columns('facts');
+  db.exec(old); const before = columns('results'); for (const f of ['emulator', 'similar']) db.exec(readFileSync(at(`../src/${f}.sql`), 'utf8')); const got = columns('results') + columns('facts');
   db.exec('DROP TABLE results; DROP TABLE facts'); db.exec(now); ok('the same columns after the change', got === columns('results') + columns('facts') && before !== columns('results'), got);
 }),
 group('limit', async ({ dos }) => {

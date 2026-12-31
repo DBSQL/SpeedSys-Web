@@ -65,6 +65,7 @@ export function environment(data, ADMIN_PASSWORD, more) {
   const db = new DatabaseSync(data);
   db.exec(readFileSync(at('src/schema.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'said')) db.exec(readFileSync(at('src/emulator.sql'), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'cpu_class')) db.exec(readFileSync(at('src/similar.sql'), 'utf8'));
   return { DB: database(db), ASSETS, SAVE_LIMIT: limiter(20), ADMIN_LIMIT: limiter(60), LOGIN_LIMIT: limiter(10), ADMIN_PASSWORD, ...more };
 }
 async function answer(req, res, env) {

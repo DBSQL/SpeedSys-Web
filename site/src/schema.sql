@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS facts (
   cpu_index REAL, memory REAL, disk_index REAL, disk_read REAL, disk_buffer REAL, disk_access REAL,
   emulator TEXT,                      -- what the machine showed: a name, '?' for a guess from its timing, or NULL
   odd      INTEGER,                   -- 1: tested under Windows or in V86 mode, not compared with
+  cpu_class INTEGER,                  -- 3 for a 386, 4 for a 486 ... 15 for a Pentium 4; NULL if not known
+  cpu_mhz REAL,
+  disk_flash INTEGER,                 -- 1 an SSD or a memory card, 0 a hard disk, NULL if not known
+  disk_mb REAL,
   words    TEXT                       -- everything that can be searched
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account);

@@ -1,4 +1,4 @@
-/* A result among all the others: where each of its numbers is, and the averages of
+/* A result among those with a similar processor or drive: where each of its numbers is, and the averages of
  * the same processor, drive and so on. The scales are logarithmic, as an SSD can be
  * thousands of times faster than a drive from 1990. */
 import { el, svg } from './chart.js';
@@ -21,7 +21,8 @@ function histogram(m) {
   return g;
 }
 const value = (m, v) => `${fmt(v, v >= 100 ? 0 : m.digits)}${m.unit ? ` ${m.unit}` : ''}`;
-const verdict = m => m.n < 5 ? `Only ${m.n} other ${m.n === 1 ? 'result has' : 'results have'} this, too few to say much.` : `Better than ${Math.round(m.better * 100)} % of ${fmt(m.n)} results.`;
+const what = m => m.like ? ` with a similar ${m.similar === 'cpu' ? 'processor' : 'drive'}` : '';
+const verdict = m => !m.n ? `No other result${what(m)} yet.` : m.n < 5 ? `Only ${m.n} other ${m.n === 1 ? 'result' : 'results'}${what(m)}, too few to say much.` : `Better than ${Math.round(m.better * 100)} % of ${fmt(m.n)} results${what(m)}.`;
 
 function averages(m) {
   const rows = [{ what: 'This result', mean: m.own, me: true }, ...m.same.filter(s => s.n)], max = Math.max(...rows.map(s => s.mean));
@@ -39,8 +40,8 @@ export function compare(code) {
     try {
       const res = await fetch(`/api/compare${choice.checked ? '?emulated=1' : ''}`, { method: 'POST', body: code }), a = await res.json();
       if (!res.ok) throw new Error(a.error);
-      box.replaceChildren(...a.all.filter(m => m.n).map(m => el('section', { className: 'card' }, el('h2', {}, m.name), el('p', {}, el('b', { className: 't-yellow' }, value(m, m.own)), ` ${verdict(m)}`, m.lower && ' Less is better, so the fast ones are on the right.'), histogram(m), averages(m))));
-      if (!box.children.length) box.append(el('p', {}, 'There are no other results to compare with yet.'));
+      box.replaceChildren(...a.all.map(m => el('section', { className: 'card' }, el('h2', {}, m.name), el('p', {}, el('b', { className: 't-yellow' }, value(m, m.own)), ` ${verdict(m)}`, m.n > 0 && m.lower && ' Less is better, so the fast ones are on the right.'), el('p', { className: 'soft' }, m.like ? `Similar here: ${m.like}` : 'Compared with all, because it is not known what is similar.'), m.n > 0 && histogram(m), averages(m))));
+      if (!box.children.length) box.append(el('p', {}, 'There is nothing here that can be compared.'));
       if (a.odd) box.prepend(el('p', { className: 't-yellow across' }, 'This was tested under Windows or in V86 mode, so it can look slower than it is.'));
     } catch (e) { box.replaceChildren(el('p', {}, e instanceof TypeError ? 'The server can not be reached.' : e.message)); }
   };

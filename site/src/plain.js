@@ -135,7 +135,7 @@ const option = (value, name, now) => `<option value="${esc(value)}"${value === n
 export function search(a) {
   const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="100"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
     (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
-  const at = { ...a.asked, sort: a.by, checked: a.checked ? '1' : '', emulated: a.emulated }, shown = ['cpu_index', 'memory', 'disk_read', 'disk_index'];
+  const shown = ['cpu_index', 'memory', 'disk_read', 'disk_index'];
   if (a.by && !shown.includes(a.by)) shown.push(a.by);
   const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a>${marked(r)}</td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? ', not verified' : ''}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack"><h1>Search the results</h1>
@@ -144,8 +144,7 @@ ${box('Find', `<form method="get" action="/search" class="finder">${words('q', '
 <p class="field"><label><input type="checkbox" name="checked" value="1"${a.checked ? ' checked' : ''}> Only verified ones</label></p>
 <p class="field"><label for="emulated">Emulated and possibly emulated</label> <select id="emulated" name="emulated">${option('', 'Show them too', a.emulated)}${option('no', 'Leave them out', a.emulated)}${option('only', 'Only them', a.emulated)}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(a.count === 1 ? '1 result' : `${fmt(a.count)} results`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th>Chipset</th><th>Drive controller</th><th>Drive</th>${shown.map(k => `<th>${esc(NUMBERS[k].name)}${NUMBERS[k].unit ? `, ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Saved</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p>${a.page ? `<a href="/search?${query({ ...at, page: a.page - 1 })}">Back</a> ` : ''}${a.more ? `<a href="/search?${query({ ...at, page: a.page + 1 })}">Next ${FOUND}</a>` : ''}</p>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(a.count > FOUND ? `The ${FOUND} ${a.by ? NUMBERS[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${fmt(a.count)} results` : a.count === 1 ? '1 result' : `${fmt(a.count)} results`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th>Chipset</th><th>Drive controller</th><th>Drive</th>${shown.map(k => `<th>${esc(NUMBERS[k].name)}${NUMBERS[k].unit ? `, ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Saved</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {

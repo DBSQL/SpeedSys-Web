@@ -1,25 +1,47 @@
 /* Finding results by what is in them, charts of the averages, and how one result
  * compares with the others. The table facts has what this needs, read from the codes. */
 import { judged, tag } from '../public/emulator.js';
-import { average, controller, module, pciControllers, storage, videoCard } from '../public/text.js';
+import { average, controller, mb, module, pciControllers, storage, videoCard } from '../public/text.js';
 
-const VERSION = 4;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
+const VERSION = 5;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
-export const FOUND = 50;  /* results on a page */
+export const FOUND = 100; /* the most results that a search shows */
 
 export const TEXTS = { cpu: 'Processor', chipset: 'Chipset', storage: 'Drive controller', drive: 'Drive', board: 'Mainboard', video: 'Video card' };
 export const NUMBERS = {
-  cpu_index: { name: 'Processor benchmark', unit: '', digits: 2, same: ['cpu'] },
-  memory: { name: 'Memory throughput', unit: 'MB/s', digits: 2, same: ['chipset', 'cpu'] },
-  disk_index: { name: 'Hard drive speed', unit: '', digits: 2, same: ['drive', 'storage'] },
-  disk_read: { name: 'Linear read', unit: 'KB/s', digits: 0, same: ['drive', 'storage'] },
-  disk_buffer: { name: 'Buffered read', unit: 'KB/s', digits: 0, same: ['drive', 'storage'] },
-  disk_access: { name: 'Random access', unit: 'ms', digits: 2, lower: true, same: ['drive', 'storage'] },
+  cpu_index: { name: 'Processor benchmark', unit: '', digits: 2, like: 'cpu', same: ['cpu'] },
+  memory: { name: 'Memory throughput', unit: 'MB/s', digits: 2, like: 'cpu', same: ['chipset', 'cpu'] },
+  disk_index: { name: 'Hard drive speed', unit: '', digits: 2, like: 'drive', same: ['drive', 'storage'] },
+  disk_read: { name: 'Linear read', unit: 'KB/s', digits: 0, like: 'drive', same: ['drive', 'storage'] },
+  disk_buffer: { name: 'Buffered read', unit: 'KB/s', digits: 0, like: 'drive', same: ['drive', 'storage'] },
+  disk_access: { name: 'Random access', unit: 'ms', digits: 2, lower: true, like: 'drive', same: ['drive', 'storage'] },
 };
 
 /* Codes have only capitals, and reports write (tm) and (r) */
 const plain = s => (s || '').replace(/\((tm|r|c)\)/gi, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+/* Similar processors are of the same generation, by their CPUID or else by their name. Cyrix's 6x86MX and M II call
+ * themselves 6 but are used like a Pentium */
+const CLASSES = { 2: '286', 3: '386', 4: '486', 5: 'Pentium', 6: 'Pentium Pro, II, III or Athlon', 15: 'Pentium 4 or Athlon 64' };
+function classOf(c) {
+  const name = plain(c.name), family = parseInt((c.cpuid || '')[1], 16);
+  if (family) return family === 6 && /CYRIX|6X86|\bM ?II\b/.test(name) ? 5 : family;
+  return /5X86|486/.test(name) && !/CX5X86-?[56]/.test(name) ? 4 : /386/.test(name) ? 3 : /286/.test(name) ? 2 : /PENTIUM 4/.test(name) ? 15 : /PENTIUM (PRO|II)|ATHLON|DURON|CELERON/.test(name) ? 6 : /PENTIUM|6X86|\bK[56]\b/.test(name) ? 5 : null;
+}
+/* An SSD says that nothing turns, and it or a memory card finds a place much faster than any disk can turn to it */
+function flashOf(d) {
+  const w = d.ata && d.ata.identify;
+  return w && w[217] === 1 ? 1 : w && w[217] > 0x400 && w[217] < 0xFFFF || d.averageSeekMs > 3 ? 0 : d.randomAccessMs > 0 ? d.randomAccessMs < 4 ? 1 : 0 : null;
+}
+/* Within these factors of the own value it is similar; 66 MHz is still half of 133 */
+const CLOCK = 2, SIZE = 4, near = (a, b, factor) => a === null || b !== null && b >= a / factor / 1.02 && b <= a * factor * 1.02;
+const LIKE = {
+  cpu: { can: f => f.cpu_class !== null, is: (f, x) => x.cpu_class === f.cpu_class && near(f.cpu_mhz, x.cpu_mhz, CLOCK),
+    text: f => `${CLASSES[f.cpu_class] || `Family ${f.cpu_class}`} class${f.cpu_mhz ? `, ${Math.round(f.cpu_mhz / CLOCK)} to ${Math.round(f.cpu_mhz * CLOCK)} MHz` : ''}` },
+  drive: { can: f => f.disk_flash !== null, is: (f, x) => x.disk_flash === f.disk_flash && near(f.disk_mb, x.disk_mb, SIZE),
+    text: f => `${f.disk_flash ? 'SSDs and memory cards' : 'hard disks'}${f.disk_mb ? `, ${mb(Math.round(f.disk_mb / SIZE))} to ${mb(Math.round(f.disk_mb * SIZE))}` : ''}` },
+};
 
 export function factsOf(r) {
   const c = r.cpu, d = r.disk, m = r.memory;
@@ -28,6 +50,7 @@ export function factsOf(r) {
     cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(videoCard(r)), drive: d ? plain(d.model) : '',
     storage: plain(r.disk && controller(r) || pciControllers(r).join(' / ')),
     cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
+    cpu_class: classOf(c), cpu_mhz: some(c.mhz), disk_flash: d ? flashOf(d) : null, disk_mb: d && some(d.sizeMB),
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
@@ -35,7 +58,7 @@ export function factsOf(r) {
   return f;
 }
 
-const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'odd', 'emulator', 'words'];
+const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'odd', 'emulator', 'words'];
 /* Not marked as emulated, by anybody; the same rule as judged() */
 const UNMARKED = '(r.ruling IS 0 OR r.ruling IS NULL AND r.said = 0 AND f.emulator IS NULL)';
 /* The tag for a line of a list: r needs emulator from facts, said and ruling */
@@ -65,16 +88,16 @@ export async function search(env, params, decode) {
   }
   const by = Object.hasOwn(NUMBERS, params.get('sort') || '') ? params.get('sort') : '';
   if (by) where.push(`f.${by} IS NOT NULL`);
-  const checked = params.get('checked') === '1', page = Math.min(1e4, Math.max(0, parseInt(params.get('page'), 10) || 0));
+  const checked = params.get('checked') === '1';
   if (checked) where.push("r.source NOT IN ('report', 'picture')");
   const emulated = ['no', 'only'].includes(params.get('emulated')) ? params.get('emulated') : '';
   if (emulated) where.push(emulated === 'no' ? UNMARKED : `NOT ${UNMARKED}`);
   const from = `FROM results r JOIN facts f ON f.id = r.id WHERE ${where.join(' AND ')}`;
-  const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, r.said, r.ruling, f.* ${from} ORDER BY ${by ? `f.${by} ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ? OFFSET ?`).bind(...values, FOUND + 1, page * FOUND).all();
+  const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, r.said, r.ruling, f.* ${from} ORDER BY ${by ? `f.${by} ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ?`).bind(...values, FOUND).all();
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...values).first();
   const known = {};
   for (const k of Object.keys(TEXTS)) known[k] = (await env.DB.prepare(`SELECT f.${k} AS v FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.${k} <> '' GROUP BY f.${k} ORDER BY COUNT(*) DESC LIMIT 100`).all()).results.map(x => x.v);
-  return { asked, by, checked, emulated, page, count: n, more: results.length > FOUND, results: results.slice(0, FOUND).map(r => ({ ...r, tag: tagOf(r) })), known };
+  return { asked, by, checked, emulated, count: n, results: results.map(r => ({ ...r, tag: tagOf(r) })), known };
 }
 
 /* The averages of a number for each processor, drive and so on. Not of tests under Windows or in V86 mode,
@@ -88,18 +111,20 @@ export async function charts(env, params, decode) {
   return { what, by, emulated, rows: results };
 }
 
-/* One result among the others: for each number the others' values, and the averages of the same processor, drive ... */
+/* One result among similar ones: for each number the values of those with a similar processor or drive, and the averages of
+ * the same processor, drive ... Where nobody can tell what is similar, like is null and it is among all */
 export async function compare(env, id, r, decode, emulated) {
   await catchUp(env, decode);
   const own = factsOf(r);
-  const { results } = await env.DB.prepare(`SELECT ${[...Object.keys(TEXTS), ...Object.keys(NUMBERS)].map(k => `f.${k}`).join(', ')} FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.odd = 0${emulated ? '' : ` AND ${UNMARKED}`} AND r.id <> ? ORDER BY r.created DESC LIMIT ?`).bind(id, SAMPLE).all();
+  const { results } = await env.DB.prepare(`SELECT ${[...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb'].map(k => `f.${k}`).join(', ')} FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.odd = 0${emulated ? '' : ` AND ${UNMARKED}`} AND r.id <> ? ORDER BY r.created DESC LIMIT ?`).bind(id, SAMPLE).all();
   const all = [];
-  for (const [k, { name, unit, digits, lower = false, same }] of Object.entries(NUMBERS)) {
+  for (const [k, { name, unit, digits, lower = false, like, same }] of Object.entries(NUMBERS)) {
     if (own[k] === null) continue;
-    const values = results.map(x => x[k]).filter(v => v !== null).sort((a, b) => a - b), worse = values.filter(v => lower ? v > own[k] : v < own[k]).length;
-    all.push({ name, unit, digits, lower, own: own[k], n: values.length, better: values.length ? worse / values.length : null,
+    const by = LIKE[like], known = by.can(own), among = known ? results.filter(x => by.is(own, x)) : results;
+    const values = among.map(x => x[k]).filter(v => v !== null).sort((a, b) => a - b), worse = values.filter(v => lower ? v > own[k] : v < own[k]).length;
+    all.push({ name, unit, digits, lower, similar: like, like: known ? by.text(own) : null, own: own[k], n: values.length, better: values.length ? worse / values.length : null,
       values: values.length <= 300 ? values : Array.from({ length: 300 }, (_, i) => values[Math.round(i * (values.length - 1) / 299)]),
-      same: same.filter(s => own[s]).map(s => { const a = results.filter(x => x[s] === own[s] && x[k] !== null).map(x => x[k]);
+      same: same.filter(s => own[s]).map(s => { const a = among.filter(x => x[s] === own[s] && x[k] !== null).map(x => x[k]);
         return { what: TEXTS[s], key: s, name: own[s], n: a.length, mean: a.length ? a.reduce((x, y) => x + y, 0) / a.length : null }; }) });
   }
   return { odd: !!own.odd, all };

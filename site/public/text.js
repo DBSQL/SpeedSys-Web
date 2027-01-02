@@ -65,6 +65,23 @@ export function hbas(r) {
   const name = controller(r);
   return name ? labelled([{ kind: kindOf(name, Number.isInteger(r.storagePci)), name }]) : [];
 }
+/* How the tested IDE drive was probably read, '' if nobody can tell. Without a PCI bus, or on a VL-bus or ISA controller, it is
+ * taken to be PIO. On PCI it is the slowest UDMA mode that allows the fastest measured speed, with 2 % for measuring; up to
+ * 16.7 MB/s it can be PIO or DMA, so nothing is said */
+const UDMA = [16.7, 25, 33.3, 44.4, 66.7, 100, 133.3];
+export function transfer(r) {
+  const d = r.disk, own = (r.controllers || []).find(c => c.drives.some(x => x.tested));
+  if (!d || r.windows) return '';
+  const onPci = own ? own.pci !== null : Number.isInteger(r.storagePci), name = controller(r), kind = kindOf(name, onPci, !!own && own.drives.some(x => x.port));
+  const fastest = Math.max(d.bufferedRead || 0, d.read.average || 0, d.read.max || 0) * 1.024 / 1000;
+  if (!fastest || /^(SATA|SCSI)$/.test(kind) || kind !== 'IDE' && !d.ata && !d.modes && !d.firmware) return '';
+  /* A picture doesn't have the list of PCI devices. One with bus clocks would have PCI's */
+  const pci = r.pci.length > 0 || !!r.pciBus;
+  if (!pci && r.picture && !has(r.isa.mhz) && !/^(VLB|Legacy) IDE$/.test(name)) return '';
+  if (!onPci && (!pci || /^(VLB|Legacy) IDE$/.test(name) || r.vlbIde && name === r.vlbIde)) return 'PIO';
+  const mode = UDMA.findIndex(v => fastest <= v * 1.02);
+  return mode > 0 ? `UDMA ${mode}` : '';
+}
 /* Every controller with its drives as { label, name, drives: [{ label, text, extra }] }, like the storage box of the screen.
  * What a drive's line has is the size and the model, or only the model. Null for codes and reports without a list */
 export function storage(r) {

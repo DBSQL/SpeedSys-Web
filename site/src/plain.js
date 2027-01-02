@@ -4,8 +4,9 @@
 import { FOUND, NUMBERS, TEXTS } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
+import { ABOUT, NEEDS, PROGRAM } from '../public/download.js';
 import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from '../public/links.js';
-import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
+import { ASK_NAME, ASK_OLD, ASK_PRIVATE, DELETE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
 /* Finished HTML; everything else is text and gets escaped */
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -94,10 +95,12 @@ function parts(a) {
   return `<h2>Parts on The Retro Web</h2>\n${a.mine ? `<p>${esc(HOW)}</p>\n` : ''}<table border="0" cellpadding="2" cellspacing="0">${a.parts.map(p => `<tr><td align="left" valign="top">${esc(PARTS[p.part].name)}&nbsp;&nbsp;</td><td align="left">${p.path ? `${to(p.path)}${p.path === INTEGRATED ? '' : ` - <a href="${esc(withIt(p.path))}">${WITH}</a>`}` + (a.mine ? form(p, field('do', 'remove') + button('Remove')) : '')
     : `${esc(p.text || 'Unknown')}${p.offers.length ? `<br>Is it one of these?${p.offers.map(x => form(p, `${to(x.path)}${x.why ? ` (${esc(x.why)})` : ''} ${x.path === INTEGRATED ? field('do', 'integrated') : field('link', onWeb(x.path))}${button('Yes')}`)).join('')}${form(p, field('do', 'no') + button('None of these'))}` : ''}${form(p, `${p.find ? `<a href="${esc(findOn(p))}">Find it</a> ` : ''}<input type="text" name="link" size="40" maxlength="300"> ${button('Add link')}`)}${PARTS[p.part].onBoard ? form(p, field('do', 'integrated') + button('Integrated')) : ''}`}</td></tr>`).join('\n')}</table>\n`;
 }
+/* For the owner. Browsers without <details> show all of it at once */
+const discard = (id, title) => `<details class="discard"><summary>${title}</summary><p>${esc(DELETE)}</p><form method="post" action="/delete">${field('id', id)}${field('sure', '1')}${button('Delete')}</form></details>\n`;
 /* With the picture that chats and message boards show for a link */
 export function saved(a, r, isSecure, me, host) {
   const address = `https://${host}/r/${a.id}`, meta = (k, v) => `<meta property="og:${k}" content="${esc(v)}">`, v = view.result(Object.assign(r, { parts: a.parts }));
-  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n${parts(a)}<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>`,
+  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n${parts(a)}<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>\n${a.mine ? discard(a.id, 'Delete this result') : ''}`,
     [meta('title', `${v.name} - ${TITLE}`), meta('description', v.line), meta('url', address), meta('image', `${address}.png`), meta('image:width', 640), meta('image:height', 480), '<meta name="twitter:card" content="summary_large_image">'].join(''));
 }
 
@@ -117,12 +120,12 @@ export function me(a, to, list, n) {
   if (!a.name) return page(`Your name - ${TITLE}`, `<div class="stack"><h1>You are logged in</h1>
 ${box('Your name', `<form method="post" action="/me"><p><label for="name">Choose the name for your results. It is public, only you can use it, and it can not be changed.</label></p>
 ${field('to', to)}<div class="ask"><input type="text" id="name" name="name" maxlength="30" required autocomplete="nickname"><button>Save the name</button></div></form>`)}${out}</div>`, 200, false);
-  const rows = (r, first) => `<div class="scroll left"><table><thead><tr>${first ? '<th></th>' : ''}<th>Processor</th><th>Drive</th><th>Saved</th><th>Sent with</th></tr></thead><tbody>${r.map(x =>
-    `<tr>${first ? `<td>${first(x)}</td>` : ''}<td><a href="/r/${x.id}">${esc(x.cpu || 'Unknown processor')}</a>${marked(x)}</td><td>${esc(x.drive || '-')}</td><td>${esc(day(x.created))}</td><td>${esc(sentWith(x))}</td></tr>`).join('\n')}</tbody></table></div>`;
+  const rows = (r, first, last) => `<div class="scroll left"><table><thead><tr>${first ? '<th></th>' : ''}<th>Processor</th><th>Drive</th><th>Saved</th><th>Sent with</th>${last ? '<th></th>' : ''}</tr></thead><tbody>${r.map(x =>
+    `<tr>${first ? `<td>${first(x)}</td>` : ''}<td><a href="/r/${x.id}">${esc(x.cpu || 'Unknown processor')}</a>${marked(x)}</td><td>${esc(x.drive || '-')}</td><td>${esc(day(x.created))}</td><td>${esc(sentWith(x))}</td>${last ? `<td>${last(x)}</td>` : ''}</tr>`).join('\n')}</tbody></table></div>`;
   return page(`My results - ${TITLE}`, `<div class="stack"><div><h1>Results of ${esc(a.name)}</h1>
 <p>Everybody can see them at <a href="/u/${encodeURIComponent(a.name)}">/u/${esc(a.name)}</a>.</p></div>
 ${list.open.length ? box('Are these yours?', `<p>They were sent under your name without a login.</p>${rows(list.open, x => `<form method="post" action="/claim">${field('id', x.id)}${field('to', '/me')}<button>This is mine</button></form>`)}`) : ''}
-${box('Your results', list.results.length ? rows(list.results) + `<p>${n ? `<a href="/me?page=${n - 1}">Newer</a> ` : ''}${list.more ? `<a href="/me?page=${n + 1}">Older</a>` : ''}</p>`
+${box('Your results', list.results.length ? rows(list.results, null, x => discard(x.id, 'Delete')) + `<p>${n ? `<a href="/me?page=${n - 1}">Newer</a> ` : ''}${list.more ? `<a href="/me?page=${n + 1}">Older</a>` : ''}</p>`
     : '<p>None yet. Results you submit now get your name at once. To claim one that is saved already, open its page.</p>')}
 ${out}${a.own ? `<details><summary>Change my password</summary>${passwords('/me', a.name)}</details>` : ''}<details><summary>Delete my login</summary><p>Your name disappears from your results, and others can use it. The results stay public. This can not be undone.</p>
 <form method="post" action="/forget"><button>Delete it for good</button></form></details></div>`, 200, a.own ? 'password' : false);
@@ -141,19 +144,26 @@ const query = o => esc(new URLSearchParams(Object.entries(o).filter(([, v]) => v
 const number = (k, v) => v === null ? '-' : esc(fmt(v, NUMBERS[k].digits));
 const option = (value, name, now) => `<option value="${esc(value)}"${value === now ? ' selected' : ''}>${esc(name)}</option>`;
 /* Other names for the search page; the other pages have those of SPEEDSYS */
-const NAMED = { memory: 'Memory', disk_index: 'Storage Score', storage: 'Storage Controller', drive: 'Storage' };
+const NAMED = { memory: 'Memory', disk_index: 'Storage benchmark', storage: 'Storage Controller', drive: 'Storage' };
 export function search(a) {
   const name = k => NAMED[k] || NUMBERS[k].name;
   const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="200"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
     (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
   const shown = ['cpu_index', 'memory', 'disk_index'];
-  if (a.by && !shown.includes(a.by)) shown.push(a.by);
-  const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a>${marked(r)}</td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
+  /* Linear read has no column, and is only offered as the order when a link from the charts asked for it */
+  if (a.by && a.by !== 'disk_read' && !shown.includes(a.by)) shown.push(a.by);
+  /* The clock at the end of a processor's name has its own column */
+  const split = s => { const m = /^(.*\S) +(\d+) ?MHz$/i.exec(s || ''); return m ? [m[1], m[2]] : [s, '']; };
+  /* Decimals only where a number has less than three digits without them. Spaces in place of those that others in the column
+   * have keep the decimal points below each other */
+  const decimals = v => v > 0 ? Math.max(0, 2 - Math.floor(Math.log10(+v.toPrecision(3)))) : 0, most = Object.fromEntries(shown.map(k => [k, Math.max(0, ...a.results.map(r => decimals(r[k])))]));
+  const exact = (k, v) => { const n = decimals(v); return (v === null ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: n, maximumFractionDigits: n })) + '&nbsp;'.repeat(most[k] - n + (most[k] && !n ? 1 : 0)); };
+  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(r.bus || '')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td><td>${esc(r.transfer || '')}</td>${shown.map(k => `<td align="right">${exact(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack full"><h1>Search the results</h1>
 ${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
-<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
+<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? NUMBERS[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${fmt(a.count)} results` : a.count === 1 ? '1 result' : `${fmt(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th>Chipset</th><th>${NAMED.storage}</th><th>${NAMED.drive}</th>${shown.map(k => `<th>${esc(name(k))}${NUMBERS[k].unit ? `${NAMED[k] ? '' : ','} ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? NUMBERS[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${fmt(a.count)} results` : a.count === 1 ? '1 result' : `${fmt(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus</th><th>${NAMED.storage}</th><th>${NAMED.drive}</th><th>Estimated Transfer</th>${shown.map(k => `<th align="right">${esc(name(k))}${NUMBERS[k].unit ? `${NAMED[k] ? '' : ','} ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {
@@ -169,6 +179,9 @@ ${box(`Average${m.unit ? ` in ${m.unit}` : ''}${m.lower ? ', less is better' : '
 
 export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <p>SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.</p>
+<p><a href="${PROGRAM.file}"><b>Download SPEEDSYS ${PROGRAM.version}</b></a> (SPEEDSYS.EXE, ${PROGRAM.kb} KB, ${PROGRAM.date})<br>
+${NEEDS}<br>
+${ABOUT.map(([text, href]) => `<a href="${href}">${text}</a>`).join(' | ')}</p>
 <ul><li>With a phone: press Q in SPEEDSYS and scan the QR code. The phone needs JavaScript.
 </ul>
 <form method="post" action="/show" enctype="multipart/form-data"><p>With a text report of SPEEDSYS 4.78 or newer, for example SSTREP00.TXT:<br>

@@ -2,9 +2,9 @@
  * compares with the others. The table facts has what this needs, read from the codes. */
 import { judged, tag } from '../public/emulator.js';
 import { PARTS, anyPath } from '../public/links.js';
-import { average, controller, mb, module, pciControllers, storage, videoCard } from '../public/text.js';
+import { average, controller, mb, module, pciControllers, storage, transfer, videoCard } from '../public/text.js';
 
-const VERSION = 5;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
+const VERSION = 6;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
 export const FOUND = 100; /* the most results that a search shows */
@@ -44,22 +44,33 @@ const LIKE = {
     text: f => `${f.disk_flash ? 'SSDs and memory cards' : 'hard disks'}${f.disk_mb ? `, ${mb(Math.round(f.disk_mb / SIZE))} to ${mb(Math.round(f.disk_mb * SIZE))}` : ''}` },
 };
 
+/* A bus clock with three digits; ~ if it was only worked out from another bus */
+const mhz = b => `${b.estimated ? '~' : ''}${+b.mhz < 1000 ? (+b.mhz).toPrecision(3) : Math.round(b.mhz)} MHz`;
+
+/* The controller of the tested drive only. Where the result doesn't say which one it was, an IDE drive was on the board's
+ * only IDE controller, if there is just one; else it is not known */
+function ofTested(r) {
+  const d = r.disk, all = pciControllers(r);
+  return d && (controller(r) || (d.ata || d.firmware || d.modes) && all.length === 1 && /IDE|ATA/.test(all[0]) && all[0]) || '';
+}
+
 export function factsOf(r) {
   const c = r.cpu, d = r.disk, m = r.memory;
   const some = v => v > 0 && Number.isFinite(v) ? v : null;
   const f = {
     cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(videoCard(r)), drive: d ? plain(d.model) : '',
-    storage: plain(r.disk && controller(r) || pciControllers(r).join(' / ')),
+    storage: plain(ofTested(r)),
     cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     cpu_class: classOf(c), cpu_mhz: some(c.mhz), disk_flash: d ? flashOf(d) : null, disk_mb: d && some(d.sizeMB),
+    bus: r.pciBus ? `PCI ${mhz(r.pciBus)}` : r.isa.mhz ? `ISA ${mhz(r.isa)}` : '', transfer: transfer(r),
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
-  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, plain(r.eisaId), f.video, f.drive, f.storage, plain(r.bios), plain(r.os), ...(r.hbas || []).map(c => plain(c.name === 'Unknown' ? '' : c.name)), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
+  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, plain(r.eisaId), f.video, f.drive, f.storage, ...pciControllers(r).map(plain), plain(r.bios), plain(r.os), ...(r.hbas || []).map(c => plain(c.name === 'Unknown' ? '' : c.name)), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
   return f;
 }
 
-const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'odd', 'emulator', 'words'];
+const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'bus', 'transfer', 'odd', 'emulator', 'words'];
 /* Not marked as emulated, by anybody; the same rule as judged() */
 const UNMARKED = '(r.ruling IS 0 OR r.ruling IS NULL AND r.said = 0 AND f.emulator IS NULL)';
 /* The tag for a line of a list: r needs emulator from facts, said and ruling */
@@ -71,9 +82,9 @@ export function keep(env, id, r) {
 }
 /* Results from before this table existed, or from before a change of factsOf() */
 export async function catchUp(env, decode) {
-  const { results } = await env.DB.prepare('SELECT r.id, r.code FROM results r LEFT JOIN facts f ON f.id = r.id WHERE f.id IS NULL OR f.version <> ? LIMIT ?').bind(VERSION, AT_ONCE).all();
-  for (const { id, code } of results) {
-    let r; try { r = decode(code); } catch { r = null; }
+  const { results } = await env.DB.prepare('SELECT r.id, r.code, r.mhz FROM results r LEFT JOIN facts f ON f.id = r.id WHERE f.id IS NULL OR f.version <> ? LIMIT ?').bind(VERSION, AT_ONCE).all();
+  for (const { id, code, mhz } of results) {
+    let r; try { r = judged(decode(code), { mhz }); } catch { r = null; }
     /* One that can't be read any more still gets a line, or it would be tried each time */
     await (r ? keep(env, id, r) : env.DB.prepare('INSERT OR REPLACE INTO facts (id, version) VALUES (?, ?)').bind(id, VERSION)).run();
   }
@@ -124,7 +135,7 @@ export async function charts(env, params, decode) {
  * the same processor, drive ... Where nobody can tell what is similar, like is null and it is among all */
 export async function compare(env, id, r, decode, emulated) {
   await catchUp(env, decode);
-  const own = factsOf(r);
+  const saved = await env.DB.prepare('SELECT mhz FROM results WHERE id = ?').bind(id).first(), own = factsOf(judged(r, { mhz: saved && saved.mhz }));
   const { results } = await env.DB.prepare(`SELECT ${[...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb'].map(k => `f.${k}`).join(', ')} FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.odd = 0${emulated ? '' : ` AND ${UNMARKED}`} AND r.id <> ? ORDER BY r.created DESC LIMIT ?`).bind(id, SAMPLE).all();
   const all = [];
   for (const [k, { name, unit, digits, lower = false, like, same }] of Object.entries(NUMBERS)) {

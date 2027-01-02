@@ -30,7 +30,7 @@
  *
  * Only over HTTPS:
  *   GET  /me                what a login has, and what it can claim
- *   POST /me, /logout, /forget, /claim, /emulated, /link    its forms
+ *   POST /me, /logout, /forget, /claim, /emulated, /link, /delete    its forms; /delete takes id= and sure=1
  *   GET  /login             see login.js
  *   GET, POST /admin        hide and delete results, mark emulated ones
  */
@@ -80,7 +80,7 @@ export default {
 async function route(request, env, url) {
   const path = url.pathname, get = request.method === 'GET' || request.method === 'HEAD';
   if (path === '/admin') return admin(request, env, url, visitor(request), decoded);
-  if (/^\/(me|login|logout|forget|claim|emulated|link)(\/|$)/.test(path)) return own(request, env, url);
+  if (/^\/(me|login|logout|forget|claim|emulated|link|delete)(\/|$)/.test(path)) return own(request, env, url);
   const form = request.method === 'POST' && /^\/(show|save|name)$/.exec(path);
   if (form) return submitted(request, env, url, form[1]);
   const naming = /^\/api\/results\/([0-9a-z]{8})\/(name|claim|emulated|link)$/.exec(path);
@@ -141,7 +141,10 @@ async function route(request, env, url) {
   }
   const res = await env.ASSETS.fetch(request);
   if (res.status === 404) throw new Refused(404, 'There is no such page.');
-  return res;
+  if (!path.endsWith('.EXE')) return res;
+  /* Old browsers would show a program as text */
+  const file = new Response(res.body, res); file.headers.set('Content-Type', 'application/octet-stream'); file.headers.set('Content-Disposition', 'attachment; filename="SPEEDSYS.EXE"');
+  return file;
 }
 
 /* Everything that has to do with a login. Never over plain HTTP. */
@@ -175,6 +178,7 @@ async function own(request, env, url) {
   if (path === '/claim') { await claim(request, env, me, f.get('id') || '', f.get('name') || ''); return go(inside(f.get('to') || `/r/${f.get('id')}`)); }
   if (path === '/emulated') { await setSaid(request, env, me, f.get('id') || '', f.get('emulated') === '1'); return go(`/r/${f.get('id')}`); }
   if (path === '/link') { await link(request, env, me, f.get('id') || '', f); return go(`/r/${f.get('id')}`); }
+  if (path === '/delete') { await discard(request, env, me, f.get('id') || '', f.get('sure') === '1'); return go('/me'); }
   throw new Refused(404, 'There is nothing here.');
 }
 
@@ -217,6 +221,12 @@ async function link(request, env, me, id, f) {
   const { code } = await onlyOwner(request, env, me, id);
   await setLink(env, id, f);
   return partsOf(env, id, decoded(code), true, decoded);
+}
+/* Only hides it: the admin page still has it, and can show it again. Sending the code once more doesn't bring it back */
+async function discard(request, env, me, id, sure) {
+  await onlyOwner(request, env, me, id);
+  if (!sure) throw new Refused(400, 'Use the button on the page of the result.');
+  await env.DB.prepare('UPDATE results SET hidden = 2 WHERE id = ? AND owner = ? AND hidden = 0').bind(id, me.id).run();
 }
 async function onlyOwner(request, env, me, id) {
   if (!me) throw new Refused(401, 'Log in first.');
@@ -279,7 +289,7 @@ function decoded(code) {
 }
 
 async function byId(env, id, me = null) {
-  const r = await env.DB.prepare('SELECT id, code, created, source, name, claim IS NOT NULL AND name IS NULL AS waiting, owner, said, ruling FROM results WHERE id = ? AND hidden = 0').bind(id).first();
+  const r = await env.DB.prepare('SELECT id, code, created, source, name, claim IS NOT NULL AND name IS NULL AS waiting, owner, said, ruling, mhz FROM results WHERE id = ? AND hidden = 0').bind(id).first();
   if (!r) throw new Refused(404, 'There is no such result, or it was removed.');
   const { owner, ...a } = r;
   return { ...a, waiting: !!r.waiting, said: !!r.said, owned: !!owner, mine: !!me && owner === me.id };
@@ -299,13 +309,13 @@ async function save(request, env, text, source, me = null, said = false) {
   const code = sent(text), r = decoded(code);
   if (r.unverified) source = r.picture ? 'picture' : 'report';
 
-  const id = await idOf(code), old = await env.DB.prepare('SELECT code, name, claim, owner, hidden, said, ruling FROM results WHERE id = ?').bind(id).first();
+  const id = await idOf(code), old = await env.DB.prepare('SELECT code, name, claim, owner, hidden, said, ruling, mhz FROM results WHERE id = ?').bind(id).first();
   if (old) {
     if (old.code !== code) throw new Refused(409, 'This result can not be saved.');
     /* Only its owner can still say that it was an emulator, not anybody who has the code */
     const mine = !!me && old.owner === me.id && !old.hidden, now = !!old.said || said && mine;
     await env.DB.prepare('UPDATE results SET sends = sends + 1, said = ? WHERE id = ?').bind(now ? 1 : 0, id).run();
-    return { id, isNew: false, mine, said: !old.hidden && now, ruling: old.hidden ? null : old.ruling, name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
+    return { id, isNew: false, mine, said: !old.hidden && now, ruling: old.hidden ? null : old.ruling, mhz: old.hidden ? null : old.mhz, name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
   }
   const now = Date.now();
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE created > ?').bind(now - 864e5).first();

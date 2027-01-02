@@ -74,7 +74,17 @@ the newest 100, or the 100 fastest when sorted by a number (`FOUND` in `src/sear
 `/charts` shows the averages. Both are the same in every browser. They use the table `facts`, which `src/search.js` fills from the
 codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` or a list of names changes. Tests under Windows or in V86 mode
 are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
-2026-12-29 18:22 don't, so for them all disk controllers of the board are listed.
+2026-12-29 18:22 don't; for them the search has a controller only if the drive is IDE and the board has one IDE controller. The others
+are still found by "Any words".
+
+Where SPEEDSYS got a processor's clock wrong, `mhz` in `results` has the right one. It is set by hand, here for 3000 MHz, and the
+result says "corrected"; its code stays as it was sent:
+
+    UPDATE results SET mhz = 3000, cpu = 'INTEL CORE2 DUO E8400 3000 MHz' WHERE id = '...'; UPDATE facts SET version = 0 WHERE id = '...';
+
+"Estimated Transfer" in the search is for IDE drives only (`transfer()` in `public/text.js`): `PIO` on an ISA or VL-bus controller, which
+is assumed and not measured; on PCI the slowest UDMA mode that allows the fastest measured read. Up to 16.7 MB/s it can be PIO
+or DMA, and it is left blank, as for SATA, SCSI and tests under Windows. It is not what the drive says it is set to.
 
 ## Links to The Retro Web
 
@@ -116,6 +126,9 @@ an old tag for an hour.
 | Logged in | New results get the login's name at once. Only this login can use the name. |
 | Without a login, over HTTPS | The name is public, marked "not confirmed". A name that belongs to a login is refused. |
 | Without a login, over plain HTTP | The name is private. Only the admin page shows it, and nobody else can name the result. |
+
+The owner can delete a result on its page or under "My results". That only hides it (`hidden` is 2): the admin page says "deleted by
+its owner", and can show it again or delete it for good.
 
 People log in only over HTTPS: with a name and a password, or with Google, Microsoft, Apple or GitHub.
 Of those the site keeps their number for the account, the name chosen here (once), and a SHA-256 of the
@@ -191,6 +204,8 @@ or in PowerShell without Node.js:
 | `src/schema.sql` | The database |
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
 | `src/similar.sql` | The columns that tell what is similar, for a database from before the comparison used them; to run once |
+| `src/clock.sql` | The column for a corrected clock; to run once |
+| `src/bus.sql` | The columns with the bus clock and the estimated transfer that the search shows; to run once |
 | `src/links.sql`, `src/links.js`, `public/links.js` | Links to The Retro Web: the table for a database from before them (to run once), the server part, the rules |
 | `public/emulator.js` | The rules for the emulator tag |
 | `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars (those of a "Limit" are estimates, not measurements), `report.js` reads text reports, `pcx.js` pictures, `password.js` has the password forms, `name.js` checks names |
@@ -205,6 +220,9 @@ The decoder is not kept here. **Deploy the site again whenever `nasm/tokens.txt`
 format changes, before the new SPEEDSYS is given out**; an older site refuses
 codes with names it doesn't know.
 
+The home page offers `public/SPEEDSYS.EXE`, a copy of `bin/SPEEDSYS.EXE`. For a new build copy it again, and change the version and
+the date in `public/download.js`. Its source must be public first (GNU GPL).
+
 ## Putting it on Cloudflare
 
 Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `src/schema.sql` got a new table, first the
@@ -213,6 +231,8 @@ Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `s
 
     npx wrangler d1 execute speedsys --remote --file src/emulator.sql
     npx wrangler d1 execute speedsys --remote --file src/similar.sql
+    npx wrangler d1 execute speedsys --remote --file src/bus.sql
+    npx wrangler d1 execute speedsys --remote --file src/clock.sql
     npx wrangler d1 execute speedsys --remote --file src/links.sql
 
 It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in

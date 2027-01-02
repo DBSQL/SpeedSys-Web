@@ -80,7 +80,7 @@ th:first-child, td:first-child, .left th, .left td { text-align: left; }
 .ua { min-width: 16em; white-space: normal; font-size: .8rem; color: var(--gray); }
 tr.off { color: var(--gray); }
 td form { display: flex; gap: 6px; }
-details { margin: 4px 0 10px; }
+details { margin: 4px 0 10px; } td .discard { margin: 0; white-space: normal; max-width: 18em; }
 summary { cursor: pointer; color: var(--green); padding: 6px 0; }
 /* graphs */
 .chart { position: relative; }
@@ -144,10 +144,10 @@ input[type=file]::file-selector-button { font: inherit; padding: 4px 12px; margi
 .finder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)); gap: 0 18px; align-items: end; }
 select { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; width: 100%; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); }
 input[type=checkbox] { width: 20px; min-height: 20px; vertical-align: middle; }
-.found th { white-space: normal; vertical-align: bottom; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td:nth-child(3), .found td:nth-child(4) { min-width: 11em; } .found td:last-child { white-space: nowrap; }
+.found th { white-space: normal; vertical-align: bottom; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td[align="right"], .found td:nth-child(7) { min-width: 0; } .found td:nth-child(3) { min-width: 8.5em; } .found td:nth-child(4) { white-space: nowrap; } .found td:nth-child(5), .found td:nth-child(6) { min-width: 9em; } .found td:last-child { white-space: nowrap; } .scroll.found [align="right"] { text-align: right; }
 .ranks td:nth-child(3) { width: 45%; min-width: 9em; } .ranks td:first-child { white-space: normal; min-width: 9em; } .ranks svg { display: block; }
 @media (min-width: 900px) { .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two > .across { grid-column: 1 / -1; } .two > section { align-self: start; } }
-.home > section { align-self: stretch; }
+.home > section { align-self: stretch; } .home > .o0 { grid-column: 1 / -1; }
 .card > svg { display: block; width: 100%; } .card > svg text { font-size: 12px; fill: var(--white); } .card > svg .mine { fill: var(--yellow); }
 .others { fill: var(--bar); } .edge { stroke: var(--teal); } .me { stroke: var(--yellow); stroke-width: 2; }
 .means { display: grid; gap: 8px; margin-top: 10px; } .means > div > div { position: relative; height: 22px; border: 1px solid var(--teal); }

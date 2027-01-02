@@ -37,7 +37,7 @@ function limiter(limit) {
     },
   };
 }
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.EXE': 'application/octet-stream' };
 const ASSETS = {
   async fetch(request) {
     const file = normalize(join(at('dist'), new URL(request.url).pathname));
@@ -66,6 +66,8 @@ export function environment(data, ADMIN_PASSWORD, more) {
   db.exec(readFileSync(at('src/schema.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'said')) db.exec(readFileSync(at('src/emulator.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'cpu_class')) db.exec(readFileSync(at('src/similar.sql'), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'mhz')) db.exec(readFileSync(at('src/clock.sql'), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'transfer')) db.exec(readFileSync(at('src/bus.sql'), 'utf8'));
   return { DB: database(db), ASSETS, SAVE_LIMIT: limiter(20), ADMIN_LIMIT: limiter(60), LOGIN_LIMIT: limiter(10), ADMIN_PASSWORD, ...more };
 }
 async function answer(req, res, env) {

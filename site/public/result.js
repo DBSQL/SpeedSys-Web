@@ -6,13 +6,14 @@
 import './speedsys-code.js';
 import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
+import { ABOUT, NEEDS, PROGRAM } from './download.js';
 import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
 import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from './links.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from './report.js';
-import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, fmt, savedOn, views } from './view.js';
+import { ASK_NAME, ASK_OLD, ASK_PRIVATE, DELETE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, fmt, savedOn, views } from './view.js';
 
 const SpeedsysCode = self.SpeedsysCode;
 const main = document.getElementById('main');
@@ -131,11 +132,16 @@ function claim(id, me, ask, typed, label) {
       if (!res.ok) throw new Error(a.error);
       const old = document.querySelector('.parts');
       if (old && a.mine) old.replaceWith(parts(id, { mine: true }));
+      const gone = document.querySelector('.discard'); if (gone) gone.hidden = !a.mine;
       form.closest('.by').replaceWith(sender(id, a, me));
     } catch (x) { bad.textContent = x instanceof TypeError ? 'The server can not be reached.' : x.message; button.disabled = false; }
   };
   return form;
 }
+
+/* The owner can delete a result: one click opens it, the second deletes */
+const discard = (id, mine) => el('details', { className: 'discard', hidden: !mine }, el('summary', {}, 'Delete this result'), el('p', {}, DELETE),
+  el('form', { method: 'post', action: '/delete' }, el('input', { type: 'hidden', name: 'id', value: id }), el('input', { type: 'hidden', name: 'sure', value: '1' }), el('button', { type: 'submit' }, 'Delete')));
 
 /* The links to The Retro Web. Its owner sets them here: the page of a part is found with a web search, and
  * the address pasted. What somebody already gave the same part only needs a yes. */
@@ -241,7 +247,7 @@ function unsaved(code, r) {
       text.textContent = a.isNew ? 'Saved. This page is now public.' : 'These results were already saved.';
       show(code, judged(r, a), bar);   /* with what the sender said */
       if (said) said.all.remove();
-      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), parts(a.id, a), pictures(a.id));
+      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), parts(a.id, a), pictures(a.id), discard(a.id, a.mine));
     } catch (e) {
       text.textContent = `Not saved: ${e instanceof TypeError ? 'the server can not be reached.' : e.message}`;
       button.disabled = false; button.textContent = 'Try again';
@@ -256,7 +262,7 @@ async function saved(id) {
     if (!res.ok) return message('Not found', a.error);
     const me = await whoAmI();
     show(a.code, Object.assign(judged(isReport(a.code) ? parse(a.code, SpeedsysCode.emulator) : SpeedsysCode.decode(a.code), a), { parts: a.parts }), el('div', { className: 'card save' },
-      el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me), parts(a.id, a), pictures(a.id)));
+      el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me), parts(a.id, a), pictures(a.id), discard(a.id, a.mine)));
   } catch { message('This does not work right now', 'The result could not be loaded. Try again later.'); }
 }
 
@@ -284,6 +290,8 @@ function home() {
   main.replaceChildren(el('h1', {}, 'Results from SPEEDSYS'),
     el('p', {}, 'SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.'),
     el('div', { className: 'two home' },
+      card('Download', 0, el('p', {}, el('a', { className: 'button', href: PROGRAM.file, download: '' }, `Download SPEEDSYS ${PROGRAM.version}`)), el('p', {}, `SPEEDSYS.EXE, ${PROGRAM.kb} KB, ${PROGRAM.date}. ${NEEDS}`),
+        el('p', {}, ABOUT.map(([text, href], i) => [i ? ' | ' : '', el('a', { href, target: '_blank', rel: 'noopener' }, text)]))),
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
       card('With a file', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong),
       card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 200, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),

@@ -15,6 +15,7 @@ export const ASK_PRIVATE = 'Is it yours? Give a name. This connection is not sec
 export const WAITING = 'The sender gave a name. It is not public until they log in over HTTPS and claim the result.';
 export const ASK_OLD = 'Is it yours? Type the name you gave then.';
 export const UNCHECKED = 'This name belongs to no login, so anybody can use it.';
+export const DELETE = 'Nobody will see it on this site any more. You can not bring it back yourself: the site only keeps a hidden copy.';
 export const OWNED = 'This name belongs to a login. Only its owner can use it.';
 /* YYYY-MM-DD */
 export const day = t => { const d = new Date(t), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
@@ -43,7 +44,7 @@ export function views(kit) {
     const c = r.cpu, [l1, l2, l3] = r.cacheKB;
     return card('Processor', 1, list([
       ['Name', c.name || 'Unknown'],
-      ['Clock', unit(c.mhz, 'MHz')],
+      ['Clock', unit(c.mhz, 'MHz'), c.corrected && flag('corrected')],
       tsc(r) && ['Speed via TSC', tsc(r)],
       c.multiplier !== null && ['Multiplier', `${fmt(c.multiplier, 2)}x`, c.multiplierAssumed && flag('assumed')],
       (l1 !== null || c.l1Mode) && ['L1 cache', [l1 !== null ? size(l1) : '', c.l1Mode || ''].filter(Boolean).join(', ')],

@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS results (
   created INTEGER NOT NULL,           -- ms since 1970, UTC
   source  TEXT NOT NULL,              -- 'dos' (W key), 'web' (Submit button) or 'report' (the same, for a text report without a code)
   sends   INTEGER NOT NULL DEFAULT 1, -- how often it was sent
-  hidden  INTEGER NOT NULL DEFAULT 0,
+  hidden  INTEGER NOT NULL DEFAULT 0, -- 1: by the admin page, 2: its owner deleted it
   cpu     TEXT NOT NULL,
   drive   TEXT NOT NULL,
   name    TEXT,                       -- who sent it, as typed; NULL until somebody says so
@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS results (
   ip      TEXT,                       -- of the first sender; these two are only for the admin page
   browser TEXT,                       -- the User-Agent line; SPEEDSYS/4.80 for the W key
   said    INTEGER NOT NULL DEFAULT 0, -- 1: the sender or owner says it ran in an emulator
+  mhz     INTEGER,                    -- the processor's clock where SPEEDSYS got it wrong, set by hand; NULL: as in the code
   ruling  INTEGER                     -- the admin page's word: 1 emulated, 0 not marked, NULL as found and said
 );
 
@@ -55,6 +56,8 @@ CREATE TABLE IF NOT EXISTS facts (
   cpu_mhz REAL,
   disk_flash INTEGER,                 -- 1 an SSD or a memory card, 0 a hard disk, NULL if not known
   disk_mb REAL,
+  bus TEXT,                           -- the clock of PCI, else of ISA, to show it: 'PCI 33.3 MHz'; '' if not known
+  transfer TEXT,                      -- how an IDE drive was probably read: 'PIO', 'UDMA 4' ...; '' if not known
   words    TEXT                       -- everything that can be searched
 );
 -- Links from the parts of a result to The Retro Web, set by its owner; see src/links.js

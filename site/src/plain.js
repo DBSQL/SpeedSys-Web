@@ -4,7 +4,7 @@
 import { FOUND, NUMBERS, ORDERS, TEXTS, VGA, fieldsOf } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
-import { ABOUT, NEEDS, PROGRAM } from '../public/download.js';
+import { ABOUT, PROGRAM } from '../public/download.js';
 import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from '../public/links.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, DELETE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
@@ -206,7 +206,6 @@ export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <p>SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.</p>
 <p><a href="${PROGRAM.file}"><b>Download SPEEDSYS ${PROGRAM.version}</b></a> (SPEEDSYS.EXE, ${PROGRAM.kb} KB)<br>
 Last updated ${PROGRAM.date}<br>
-${NEEDS}<br>
 ${ABOUT.map(([text, href]) => `<a href="${href}">${text}</a>`).join(' | ')}</p>
 <form method="get" action="/search"><p>All results with a processor, chipset, drive or controller:<br>
 <input type="text" name="q" size="30" maxlength="200"> <input type="submit" value="Search"></p></form>

@@ -6,7 +6,7 @@
 import './speedsys-code.js';
 import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
-import { ABOUT, NEEDS, PROGRAM } from './download.js';
+import { ABOUT, PROGRAM } from './download.js';
 import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
 import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from './links.js';
@@ -291,7 +291,7 @@ function home() {
   main.replaceChildren(el('h1', {}, 'Results from SPEEDSYS'),
     el('p', {}, 'SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.'),
     el('div', { className: 'two home' },
-      card('Download', 0, el('p', {}, el('a', { className: 'button', href: PROGRAM.file, download: '' }, `Download SPEEDSYS ${PROGRAM.version}`)), el('p', {}, `SPEEDSYS.EXE, ${PROGRAM.kb} KB. ${NEEDS}`), el('p', {}, `Last updated ${PROGRAM.date}`),
+      card('Download', 0, el('p', {}, el('a', { className: 'button', href: PROGRAM.file, download: '' }, `Download SPEEDSYS ${PROGRAM.version}`)), el('p', {}, `SPEEDSYS.EXE, ${PROGRAM.kb} KB`), el('p', {}, `Last updated ${PROGRAM.date}`),
         el('p', {}, ABOUT.map(([text, href], i) => [i ? ' | ' : '', el('a', { href, target: '_blank', rel: 'noopener' }, text)]))),
       card('Search', 1, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 200, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
         el('p', {}, el('a', { href: '/search' }, 'View all results'))),

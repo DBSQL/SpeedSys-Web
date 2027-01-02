@@ -177,7 +177,7 @@ export function search(a) {
   const own = r => vga ? `${card(r.video)}<td align="right">${size(r.vga_kb)}</td>` : `${short(r.storage)}${short(r.disk)}<td>${esc(r.transfer || '')}</td>`;
   const value = (r, k) => exact(VGA[k] && r[k] ? r[k] / 1024 : r[k]);
   /* In two lines, so that the heading doesn't make a column wider than its numbers */
-  const head = k => VGA[k] ? `${VGA[k].name.replace(' memory', '')}<br>${VGA[k].unit}` : esc(name(k) + (orders[k].unit ? `${NAMED[k] ? '' : ','} ${orders[k].unit}` : '')).replace(' ', '<br>');
+  const head = k => VGA[k] ? `${VGA[k].name.replace(/ ?Mode ?/, '')}<br>${VGA[k].unit}` : esc(name(k) + (orders[k].unit ? `${NAMED[k] ? '' : ','} ${orders[k].unit}` : '')).replace(' ', '<br>');
   const heads = all => all.map(k => `<th align="right">${head(k)}</th>`).join(''), values = (r, all) => all.map(k => `<td align="right">${value(r, k)}</td>`).join('');
   /* The same search on the other screen */
   const other = v => query({ view: v === 'vga' ? v : '', ...Object.fromEntries(['q', ...fieldsOf(v, {})].map(k => [k, a.asked[k]])), sort: a.by && ORDERS[v][a.by] ? a.by : '', checked: a.checked ? '1' : '', emulated: a.emulated });

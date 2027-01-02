@@ -144,7 +144,7 @@ const query = o => esc(new URLSearchParams(Object.entries(o).filter(([, v]) => v
 const number = (k, v) => v === null ? '-' : esc(fmt(v, NUMBERS[k].digits));
 const option = (value, name, now) => `<option value="${esc(value)}"${value === now ? ' selected' : ''}>${esc(name)}</option>`;
 /* Other names for the search page; the other pages have those of SPEEDSYS */
-const NAMED = { memory: 'Memory', disk_index: 'Storage benchmark', storage: 'Storage Controller', drive: 'Storage' };
+const NAMED = { cpu_index: 'Processor Benchmark', memory: 'Memory', disk_index: 'Storage Benchmark', disk_read: 'Linear Read', disk_buffer: 'Buffered Read', disk_access: 'Random Access', storage: 'Storage Controller', drive: 'Storage', video: 'Video Card' };
 /* Numbers in the style of the first language that the browser asks for, always with the digits 0 to 9 */
 function style(languages) {
   const first = (languages || '').split(',')[0].split(';')[0].trim(); let region = 'en-US';

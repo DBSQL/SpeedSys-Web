@@ -165,12 +165,14 @@ export function search(a) {
   /* Decimals only where a number has less than three digits without them */
   const decimals = v => v > 0 ? Math.max(0, 2 - Math.floor(Math.log10(+v.toPrecision(3)))) : 0;
   const exact = v => { const n = decimals(v); return v === null || v === undefined ? '-' : esc(written(v, n)); };
-  /* A bus clock, such as PCI ~33.4 MHz */
-  const clock = s => (s || '').replace(/\d+(?:\.(\d+))?/, (v, part) => written(+v, part ? part.length : 0));
+  /* A bus clock, such as PCI ~33.4; the unit is in the heading */
+  const clock = s => (s || '').replace(/ MHz$/, '').replace(/\d+(?:\.(\d+))?/, (v, part) => written(+v, part ? part.length : 0));
   /* Long names are cut; the whole one shows up under the mouse */
-  const cut = s => s && s.length > 24 ? `<td title="${esc(s)}">${esc(s.slice(0, 24).trim())}</td>` : `<td>${esc(s || '-')}</td>`;
-  const size = kb => kb === null || kb === undefined ? '-' : kb < 1024 ? `${kb} KB` : `${Math.floor(kb / 1024)} MB`;
-  const own = r => vga ? `<td>${esc(r.video || '-')}</td><td align="right">${size(r.vga_kb)}</td>` : `${cut(r.storage)}${cut(r.disk)}<td>${esc(r.transfer || '')}</td>`;
+  const cut = (s, most = 24, at = most) => s && s.length > most ? `<td title="${esc(s)}">${esc(s.slice(0, at).trim())}</td>` : `<td>${esc(s || '-')}</td>`;
+  /* A video card's at the last space in columns 40 to 50 */
+  const card = s => { const at = (s || '').lastIndexOf(' ', 49); return cut(s, 50, at >= 39 ? at : 50); };
+  const size = kb => { const mb = kb / 1024; return kb === null || kb === undefined ? '-' : esc(written(mb, mb < 10 && mb % 1 ? 2 : 0)); };
+  const own = r => vga ? `${card(r.video)}<td align="right">${size(r.vga_kb)}</td>` : `${cut(r.storage)}${cut(r.disk)}<td>${esc(r.transfer || '')}</td>`;
   const value = (r, k) => exact(VGA[k] && r[k] ? r[k] / 1024 : r[k]);
   /* In two lines, so that the heading doesn't make a column wider than its numbers */
   const head = k => VGA[k] ? `${VGA[k].name.replace(' memory', '')}<br>${VGA[k].unit}` : esc(name(k) + (orders[k].unit ? `${NAMED[k] ? '' : ','} ${orders[k].unit}` : '')).replace(' ', '<br>');
@@ -183,7 +185,7 @@ export function search(a) {
 ${box('Find', `<form method="get" action="/search" class="finder">${vga ? field('view', 'vga') : ''}${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(orders).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">Video<br>memory</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus MHz</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">Video<br>memory MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {

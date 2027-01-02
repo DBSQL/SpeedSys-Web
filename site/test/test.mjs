@@ -504,7 +504,7 @@ group('emulators', async () => {
   const off = judged(parse(clean(more('Emulator          : 86Box'))), { ruling: 0 }); ok('display: overruled', at('', off) && !texts(off).some(x => /Emulator/.test(x[2])));
 }),
 group('links to The Retro Web', async () => {
-  const { address, nameOf, pathOf, search: findOn, textFor } = await import('../public/links.js');
+  const { address, alike, nameOf, pathOf, search: findOn, textFor } = await import('../public/links.js');
   const not = (t, part = 'board') => { try { pathOf(t, part); return ''; } catch (e) { return e.message; } };
   for (const [t, part, want] of [['https://theretroweb.com/motherboards/s/asus-a7v333', 'board', '/motherboards/s/asus-a7v333'], [' theretroweb.com/motherboards/s/asus-a7v333/#downloads ', 'board', '/motherboards/s/asus-a7v333'],
     ['http://www.TheRetroWeb.com/chipsets/1169?x=1', 'chipset', '/chipsets/1169'], ['https://theretroweb.com/chips/250', 'video', '/chips/250'], ['https://theretroweb.com/expansioncards/s/promise-eide2300-plus', 'storage', '/expansioncards/s/promise-eide2300-plus']]) ok(`address: ${t}`, pathOf(t, part) === want, pathOf(t, part));
@@ -529,25 +529,39 @@ group('links to The Retro Web', async () => {
   ok('not over plain HTTP', (await go(`/api/results/${one}/link`, form({ part: 'board', link: A }), ann, {}, 'http://dbcc.net')).status >= 400);
   ok('wrong ones', (await set(one, 'board', 'https://example.org/motherboards/1')).status === 400 && (await set(one, 'board')).status === 400 && (await set(one, 'x', A)).status === 400 && (await set(one, 'constructor', A)).status === 400 && Object.keys(await of(one)).length === 0);
   const r = await set(one, 'board', A + '?x=1'); ok('set', r.status === 200 && r.parts.length === 4 && r.parts[0].path === '/motherboards/s/asus-vl-i486sv2gx4', r.text); await set(one, 'chipset', C);
-  p = await of(one); ok('now everybody sees them', p.board.path === '/motherboards/s/asus-vl-i486sv2gx4' && p.chipset.path === '/chipsets/55' && !p.storage && !('suggest' in p.board), JSON.stringify(p));
+  p = await of(one); ok('now everybody sees them', p.board.path === '/motherboards/s/asus-vl-i486sv2gx4' && p.chipset.path === '/chipsets/55' && !p.storage && !('offers' in p.board), JSON.stringify(p));
   let t = (await go('/r/' + one)).text; ok('on the simple page', t.includes(`<a href="${A}">ASUS VL I486SV2GX4</a>`) && t.includes(`<a href="${C}">chipset 55 on The Retro Web</a>`) && !t.includes('action="/link"') && !(await go('/r/' + two)).text.includes('The Retro Web'), t.slice(900, 3500));
   ok('the code stays as it is', (await go('/api/results/' + one)).code === machine({ index: 1, chipset: 'SIS 85C471', board: '' }));
-  p = await of(two, bob); ok('offered to the same chipset', p.chipset.suggest === '/chipsets/55' && p.board.suggest === null && !p.chipset.path && Object.keys(await of(two)).length === 0 && (await of(other, bob)).chipset.suggest === null, JSON.stringify(p));
+  p = await of(two, bob); ok('offered to the same chipset', JSON.stringify([p.chipset.offers, p.board.offers]) === '[[{"path":"/chipsets/55","why":""}],[{"path":"/motherboards/s/asus-vl-i486sv2gx4","why":"same chipset and BIOS date"}]]' && !p.chipset.path && Object.keys(await of(two)).length === 0 && !(await of(other, bob)).chipset.offers.length && !(await of(other, bob)).board.offers.length, JSON.stringify(p));
   t = (await go('/r/' + two, undefined, bob)).text; ok('with yes and no on the simple page', t.includes('value="Yes"') && t.includes(`name="link" value="${C}"`) && t.includes('value="Add link"'), t.slice(900, 3500));
   ok('yes', (await go('/link', form({ id: two, part: 'chipset', link: C }), bob)).to === '/r/' + two && (await of(two)).chipset.path === '/chipsets/55');
-  await set(three, 'chipset', '', bob, { do: 'no' }); ok('no', Object.keys(await of(three)).length === 0 && (await of(three, bob)).chipset.suggest === null && !(await go('/r/' + three)).text.includes('The Retro Web'));
+  await set(three, 'chipset', '', bob, { do: 'no' }); ok('no', Object.keys(await of(three)).length === 0 && !(await of(three, bob)).chipset.offers.length && !(await go('/r/' + three)).text.includes('The Retro Web'));
   await set(other, 'chipset', 'https://theretroweb.com/chipsets/9', bob);
 
   const ids = async q => [...new Set((await go('/search?' + q)).text.match(/\/r\/\w{8}/g) || [])].map(x => x.slice(3)).sort().join();
   ok('search by the name in a link', await ids('q=i486sv2gx4') === one && await ids('board=ASUS+VL/I486SV2GX4') === one && await ids('video=i486sv2gx4') === '' && await ids('board=i486sv2gx4&q=nothing') === '' && (await ids('chipset=85c471')).split(',').length === 4, await ids('q=i486sv2gx4'));
+  /* names that are alike, and others that only look so */
+  const same = (a, b) => alike(a, b) > 0 && alike(b, a) > 0, other2 = (a, b) => alike(a, b) === 0 && alike(b, a) === 0;
+  for (const [a, b] of [['ASUS A7V333', 'ASUS A7V333-X REV 1.02'], ['INTEL 82430VX (TRITON II)', 'INTEL 82430TX (MOBILE TRITON II)'], ['PROMISE PDC20775 SATAII150 TX2PLUS', 'PROMISE PDC20775 SATAII150 TX2PLUS / VIA VT82XXXX EIDE'], ['ATI RADEON 7000/ RADEON VE GUI+3D ACCELERATOR', 'ATI RADEON 7000'], ['PCI 197B:2368', 'JMICRON 197B:2368'], ['VIA KT266/A,KT333', 'VIA KT333']]) ok(`alike: ${a} | ${b}`, same(a, b), alike(a, b));
+  for (const [a, b] of [['NVIDIA 10DE:036E', 'NVIDIA 10DE:00FE'], ['NVIDIA 10DE:036E', 'NVIDIA 10DE:036F'], ['ASUS A7V333', 'ASUS P5A-B'], ['ATI RADEON 7000', 'NVIDIA GEFORCE 7000'], ['INTEL 82430VX', 'INTEL 82371SB PIIX3 DUAL EIDE'], ['S3 TRIO64 PCI GUI ACCELERATOR', 'CIRRUS LOGIC CL-GD5446 GUI ACCELERATOR'], ['ATI', 'ATI RADEON 7000'], ['', '']]) ok(`not alike: ${a} | ${b}`, other2(a, b), alike(a, b));
+  const near = []; for (const [i, chipset] of ['OPTI 82C895', 'OPTI 82C895A', 'OPTI 82C895B', 'OPTI 82C895C', 'OPTI 82C899', 'UMC 82C881'].entries()) { const id = (await go('/api/results', machine({ index: 20 + i, chipset }), bob)).id; near.push(id); if (i) await set(id, 'chipset', 'https://theretroweb.com/chipsets/' + (100 + i), bob); }
+  p = (await of(near[0], bob)).chipset.offers; ok('similar ones: at most three, the nearest first, with the reason', p.length === 3 && p.every(x => /^linked for OPTI 82C895[ABC]$/.test(x.why)), JSON.stringify(p));
+  t = (await go('/r/' + near[0], undefined, bob)).text; ok('similar ones on the simple page', t.includes('Is it one of these?') && t.includes('(linked for OPTI 82C895A)') && t.includes('None of these'), t.slice(900, 3500));
+  for (const id of near) await env.DB.prepare('UPDATE results SET hidden = 1 WHERE id = ?').bind(id).run(); ok('not from hidden ones', (await of(await save(30, bob, 'OPTI 82C895'), bob)).chipset.offers.length === 0);
+
+  const at = q => ids(new URLSearchParams(q).toString()), both = [one, two].sort().join();
+  ok('search by an address', await at({ q: C }) === both && await at({ q: 'www.theretroweb.com/chipsets/55/?x=1' }) === both && await at({ chipset: C }) === both && await at({ q: A }) === one && await at({ q: C, board: A }) === one, await at({ q: C }));
+  ok('search by an address: not in another field, not the start of one, not a no', await at({ video: C }) === '' && await at({ q: 'https://theretroweb.com/chipsets/5' }) === '' && await at({ q: 'https://theretroweb.com/' }) === '');
+  t = (await go('/r/' + one)).text; ok('a link to the results with the same part', t.includes('href="/search?q=https%3A%2F%2Ftheretroweb.com%2Fchipsets%2F55"'), t.slice(900, 3500));
+
   const { views } = await import('../public/view.js'), { default: D } = await import('../../web/speedsys-code.js'), kit = { el: (tag, props, ...k) => k.flat(9).filter(Boolean).join(''), card: (...k) => k.flat(9).join(), list: rows => rows.map(x => x.flat(9).filter(Boolean).join('|')).join('\n'), lineChart: () => '', bar: () => '' };
   const shown = (board, parts) => views(kit).result(Object.assign(D.decode(machine({})), { board, parts })).left.join('\n'), mine = [{ part: 'board', path: '/motherboards/s/asus-x' }];
   ok('an unknown board gets its name', shown('', mine).includes('Mainboard|ASUS X|says the submitter') && shown('REAL', mine).includes('Mainboard|REAL\n') && shown('', []).includes('Mainboard|Unknown'), shown('', mine).slice(0, 900));
 
   const admin = f => go('/admin', f && form(f), '', { Authorization: 'Basic ' + btoa('x:test-only') }); t = (await admin()).text;
-  ok('admin: shown', t.includes(`<a href="${A}">/motherboards/s/asus-vl-i486sv2gx4</a>`) && t.split('Remove the links').length === 4, t.split('Remove the links').length);
+  ok('admin: shown', t.includes(`<a href="${A}">/motherboards/s/asus-vl-i486sv2gx4</a>`) && t.split('Remove the links').length === 9, t.split('Remove the links').length);
   await admin({ id: one, do: 'unlink' }); ok('admin: removed', Object.keys(await of(one)).length === 0 && Object.keys(await of(two)).length === 1);
-  await set(two, 'chipset', '', bob, { do: 'remove' }); ok('the owner removes one', Object.keys(await of(two)).length === 0 && (await of(one, ann)).chipset.suggest === null);
+  await set(two, 'chipset', '', bob, { do: 'remove' }); ok('the owner removes one', Object.keys(await of(two)).length === 0 && !(await of(one, ann)).chipset.offers.length);
   await admin({ id: other, do: 'hide' }); ok('not for a hidden one', (await set(other, 'chipset', C, bob)).status === 403); await admin({ id: other, do: 'delete' });
   ok('deleted with the result', (await env.DB.prepare('SELECT COUNT(*) AS n FROM links WHERE id = ?').bind(other).first()).n === 0);
 }),

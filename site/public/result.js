@@ -8,7 +8,7 @@ import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
 import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
-import { HOW, PARTS, address as onWeb, search as findOn, textFor } from './links.js';
+import { HOW, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from './links.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from './report.js';
@@ -145,9 +145,9 @@ function parts(id, a) {
   const draw = all => {
     box.hidden = !all.length;
     /* Those without a link are folded up, but stay open while the owner is busy with them */
-    const set = all.filter(p => p.path), not = all.filter(p => !p.path), n = not.filter(p => p.suggest).length, open = !!box.querySelector('details[open]');
+    const set = all.filter(p => p.path), not = all.filter(p => !p.path), n = not.filter(p => p.offers.length).length, open = !!box.querySelector('details[open]');
     box.replaceChildren(...(set.length ? [el('h3', {}, 'Parts on The Retro Web'), ...set.map(line)] : []),
-      ...(not.length ? [el('details', { open }, el('summary', {}, `Link its parts to The Retro Web${n ? ` (${n} to confirm)` : ''}`), el('p', { className: 'soft' }, HOW), not.map(line))] : []));
+      ...(not.length ? [el('details', { open }, el('summary', {}, `Add links to The Retro Web${n ? ` (${n} suggested)` : ''}`), el('p', { className: 'soft' }, HOW), not.map(line))] : []));
   };
   const line = p => {
     const bad = el('p', { role: 'alert', className: 't-yellow' }), name = PARTS[p.part].name;
@@ -161,11 +161,12 @@ function parts(id, a) {
     };
     const act = (text, what) => { const b = el('button', { type: 'button', className: 'quiet', ariaLabel: `${text}: ${name}` }, text); b.onclick = () => send(what, b); return b; };
     const row = (...kids) => el('div', { className: 'part' }, el('span', { className: 'soft' }, name), el('div', {}, kids, bad));
-    if (p.path) return row(el('div', { className: 'ask' }, out(p.path, textFor(p.path)), a.mine && act('Remove', { do: 'remove' })));
+    if (p.path) return row(el('div', { className: 'ask' }, out(p.path, textFor(p.path)), el('a', { className: 'soft', href: withIt(p.path) }, WITH), a.mine && act('Remove', { do: 'remove' })));
     const link = el('input', { type: 'url', maxLength: 300, spellcheck: false, placeholder: `theretroweb.com/${PARTS[p.part].kinds[0]}/...`, ariaLabel: `Address for the ${name.toLowerCase()}` }), add = el('button', { type: 'submit' }, 'Add Link');
     const form = el('form', { className: 'ask', noValidate: true }, p.find && el('a', { className: 'button', href: findOn(p), target: '_blank', rel: 'noopener' }, 'Find it'), link, add);
     form.onsubmit = e => { e.preventDefault(); send({ link: link.value }, add); };
-    return row(p.text || 'Unknown', p.suggest && el('div', { className: 'ask' }, el('span', {}, 'Is it ', out(p.suggest, textFor(p.suggest)), '?'), act('Yes', { link: onWeb(p.suggest) }), act('No', { do: 'no' })), form);
+    return row(p.text || 'Unknown', p.offers.length > 0 && el('div', { className: 'offers' }, el('p', { className: 't-green' }, p.offers.length > 1 ? 'Is it one of these?' : 'Is it this one?'),
+      p.offers.map(x => el('div', { className: 'ask' }, act('Yes', { link: onWeb(x.path) }), el('span', {}, out(x.path, textFor(x.path)), x.why && el('span', { className: 'soft' }, ` (${x.why})`)))), act(p.offers.length > 1 ? 'None of these' : 'No', { do: 'no' })), form);
   };
   if (a.parts) draw(a.parts);
   else { box.hidden = true; if (a.mine) fetch(`/api/results/${id}`).then(async res => { if (res.ok) draw((await res.json()).parts); }).catch(() => { /* they are on the saved page */ }); }
@@ -285,7 +286,7 @@ function home() {
     el('div', { className: 'two home' },
       card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
       card('With a file', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong),
-      card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 100, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
+      card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 200, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
         el('p', {}, el('a', { href: '/search' }, 'View all results'))),
       card('By name', 4, find)));
 }

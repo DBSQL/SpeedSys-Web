@@ -112,7 +112,7 @@ async function route(request, env, url) {
     if (code) return plain.unsaved(code, decoded(code));
   }
   const one = /^\/api\/results\/([0-9a-z]{8})$/.exec(path);
-  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, decoded(a.code), a.mine) }); }
+  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, decoded(a.code), a.mine, decoded) }); }
   if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length + 1 }); }
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
@@ -132,7 +132,7 @@ async function route(request, env, url) {
   }
   if (path.startsWith('/r/')) {
     const me = await account(request, env, url), a = await byId(env, path.slice(3), me), r = judged(decoded(a.code), a);
-    a.parts = await partsOf(env, a.id, r, a.mine);
+    a.parts = await partsOf(env, a.id, r, a.mine, decoded);
     return plain.saved(a, r, secure(request, url), me, url.host);
   }
   if (path.startsWith('/u/')) {
@@ -216,7 +216,7 @@ async function setSaid(request, env, me, id, said) {
 async function link(request, env, me, id, f) {
   const { code } = await onlyOwner(request, env, me, id);
   await setLink(env, id, f);
-  return partsOf(env, id, decoded(code), true);
+  return partsOf(env, id, decoded(code), true, decoded);
 }
 async function onlyOwner(request, env, me, id) {
   if (!me) throw new Refused(401, 'Log in first.');

@@ -4,7 +4,7 @@
 import { FOUND, NUMBERS, TEXTS } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
-import { HOW, PARTS, address as onWeb, search as findOn, textFor } from '../public/links.js';
+import { HOW, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from '../public/links.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
 /* Finished HTML; everything else is text and gets escaped */
@@ -91,8 +91,8 @@ function sender(a, isSecure, me) {
 function parts(a) {
   if (!a.parts.length) return '';
   const form = (p, more) => `<form method="post" action="/link">${field('id', a.id)}${field('part', p.part)}${more}</form>`, to = path => `<a href="${esc(onWeb(path))}">${esc(textFor(path))}</a>`;
-  return `<h2>Parts on The Retro Web</h2>\n${a.mine ? `<p>${esc(HOW)}</p>\n` : ''}<table border="0" cellpadding="2" cellspacing="0">${a.parts.map(p => `<tr><td align="left" valign="top">${esc(PARTS[p.part].name)}&nbsp;&nbsp;</td><td align="left">${p.path ? to(p.path) + (a.mine ? form(p, field('do', 'remove') + button('Remove')) : '')
-    : `${esc(p.text || 'Unknown')}${p.suggest ? `<br>Is it ${to(p.suggest)}? ${form(p, field('link', onWeb(p.suggest)) + button('Yes'))}${form(p, field('do', 'no') + button('No'))}` : ''}${form(p, `${p.find ? `<a href="${esc(findOn(p))}">Find it</a> ` : ''}<input type="text" name="link" size="40" maxlength="300"> ${button('Add link')}`)}`}</td></tr>`).join('\n')}</table>\n`;
+  return `<h2>Parts on The Retro Web</h2>\n${a.mine ? `<p>${esc(HOW)}</p>\n` : ''}<table border="0" cellpadding="2" cellspacing="0">${a.parts.map(p => `<tr><td align="left" valign="top">${esc(PARTS[p.part].name)}&nbsp;&nbsp;</td><td align="left">${p.path ? `${to(p.path)} - <a href="${esc(withIt(p.path))}">${WITH}</a>` + (a.mine ? form(p, field('do', 'remove') + button('Remove')) : '')
+    : `${esc(p.text || 'Unknown')}${p.offers.length ? `<br>Is it one of these?${p.offers.map(x => form(p, `${to(x.path)}${x.why ? ` (${esc(x.why)})` : ''} ${field('link', onWeb(x.path))}${button('Yes')}`)).join('')}${form(p, field('do', 'no') + button('None of these'))}` : ''}${form(p, `${p.find ? `<a href="${esc(findOn(p))}">Find it</a> ` : ''}<input type="text" name="link" size="40" maxlength="300"> ${button('Add link')}`)}`}</td></tr>`).join('\n')}</table>\n`;
 }
 /* With the picture that chats and message boards show for a link */
 export function saved(a, r, isSecure, me, host) {
@@ -144,13 +144,13 @@ const option = (value, name, now) => `<option value="${esc(value)}"${value === n
 const NAMED = { memory: 'Memory', disk_index: 'Storage Score', storage: 'Storage Controller', drive: 'Storage' };
 export function search(a) {
   const name = k => NAMED[k] || NUMBERS[k].name;
-  const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="100"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
+  const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="200"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
     (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
   const shown = ['cpu_index', 'memory', 'disk_index'];
   if (a.by && !shown.includes(a.by)) shown.push(a.by);
   const rows = a.results.map(r => `<tr><td><a href="/r/${r.id}">${esc(r.title || 'Unknown processor')}</a>${marked(r)}</td><td>${esc(r.chipset || '-')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td>${shown.map(k => `<td align="right">${number(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
-  return page(`Search - ${TITLE}`, `<div class="stack"><h1>Search the results</h1>
-${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
+  return page(`Search - ${TITLE}`, `<div class="stack full"><h1>Search the results</h1>
+${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
 ${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? NUMBERS[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${fmt(a.count)} results` : a.count === 1 ? '1 result' : `${fmt(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th>Chipset</th><th>${NAMED.storage}</th><th>${NAMED.drive}</th>${shown.map(k => `<th>${esc(name(k))}${NUMBERS[k].unit ? `${NAMED[k] ? '' : ','} ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
@@ -175,6 +175,6 @@ export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <input type="file" name="report"> <input type="submit" value="Show the report"><br>
 Serial numbers, names and comments in it are not saved.</p></form>
 <form method="get" action="/search"><p>All results with a processor, chipset, drive or controller:<br>
-<input type="text" name="q" size="30" maxlength="100"> <input type="submit" value="Search"></p></form>
+<input type="text" name="q" size="30" maxlength="200"> <input type="submit" value="Search"></p></form>
 <form method="get" action="/find"><p>All results sent under a name:<br>
 <input type="text" name="name" size="30" maxlength="30"> <input type="submit" value="Find"></p></form>`);

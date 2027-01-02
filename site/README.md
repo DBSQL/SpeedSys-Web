@@ -80,9 +80,11 @@ are found, but not compared with. A code says which PCI device the boot drive is
 
 The owner of a result, who has to be logged in, can link its mainboard, chipset, storage controller and video card to
 their pages on theretroweb.com. "Find it" opens a web search for the part, as that site's own search can't be filled in
-from outside. When another result with the same part has a link already, the owner is asked "Is it this one?".
+from outside. Links that other results have for a part of the same or a similar name are offered, at most three, with the reason
+(`alike()` in `public/links.js`); a mainboard without a name gets those of the same chipset and BIOS date.
 Only the path of an address is kept, in the table `links`; the site never reads anything from The Retro Web. The name
 in the address of a mainboard is shown where the PC didn't tell it, as "says the submitter", and the search finds it.
+The address of a page, pasted into the search, finds all results with a link to it.
 The admin page can remove the links of a result. The rules are in `public/links.js`, the database part in `src/links.js`.
 
 ## Emulators and virtual machines

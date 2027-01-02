@@ -13,6 +13,8 @@ body { margin: 0; background: var(--black); color: var(--white); font: 15px/1.45
 a { color: var(--cyan); }
 .top, main { max-width: 1160px; margin: 0 auto; padding: 0 12px; }
 .top { display: flex; gap: 20px; padding-top: 10px; }
+/* The search uses the whole window */
+body:has(.full) > .top, body:has(.full) > main { max-width: none; }
 .top { flex-wrap: wrap; } .top a:nth-child(2) { margin-left: auto; }
 .top a { color: var(--white); text-decoration: none; }
 main { padding-top: 14px; padding-bottom: 24px; overflow-wrap: anywhere; }
@@ -46,7 +48,7 @@ input { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; min-
 .parts { flex: 1 1 100%; border-top: 1px dashed var(--teal); padding-top: 8px; }
 .part { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); gap: 0 12px; padding: 6px 0; }
 .part .ask { align-items: center; margin-top: 4px; } .part .ask:first-child { margin-top: 0; } .part input { max-width: none; } .part p:empty { display: none; }
-.part a.button { min-width: 0; }
+.part a.button { min-width: 0; } .offers { margin: 4px 0 10px; } .offers > p { margin: 0; } .offers > button { margin-top: 8px; } .offers .ask > span { flex: 1 1 12em; }
 @media (max-width: 600px) { .part { grid-template-columns: minmax(0, 1fr); } }
 /* label : value */
 dl { margin: 0; }

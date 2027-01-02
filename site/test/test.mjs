@@ -154,6 +154,8 @@ group('old browsers', async ({ PORT, site, adm }) => {
   });
   let r = await old('GET', '/'); ok('start page with both forms', r.status === 200 && r.text.includes('action="/show"') && r.text.includes('action="/find"'));
   ok('start page with the program', r.text.includes('<a href="/SPEEDSYS.EXE"><b>Download SPEEDSYS ') && r.text.includes('github.com/RetroStorage/speedsys'), r.text);
+  { const { RELEASES } = await import('../public/download.js'), days = RELEASES.map(x => x[0]);
+    ok('beta note and release history', /still in beta\. <a href="#releases">/.test(r.text) && r.text.includes('<a name="releases">') && days.every(d => /^\d{4}-\d\d-\d\d$/.test(d) && r.text.includes(`<h3>${d}</h3>`)) && String(days) === String([...new Set(days)].sort().reverse()) && RELEASES.every(x => x[1].length), days); }
   { const { PROGRAM } = await import('../public/download.js'), got = await fetch(site + PROGRAM.file), exe = Buffer.from(await got.arrayBuffer());
     ok('the program', got.status === 200 && exe.equals(readFileSync(new URL('../public/SPEEDSYS.EXE', import.meta.url))) && exe.toString('latin1', 0, 2) === 'MZ' && /attachment/.test(got.headers.get('content-disposition')) && got.headers.get('content-type') === 'application/octet-stream', [got.status, ...got.headers]);
     ok('the program is what the page says', exe.includes(`Ver ${PROGRAM.version}`) && Math.round(exe.length / 1000) === PROGRAM.kb, [exe.length, PROGRAM]); }

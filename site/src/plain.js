@@ -4,7 +4,7 @@
 import { FOUND, NUMBERS, ORDERS, TEXTS, VGA, fieldsOf } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
-import { ABOUT, PROGRAM } from '../public/download.js';
+import { ABOUT, CHANGES, PROGRAM, RELEASES } from '../public/download.js';
 import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from '../public/links.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, DELETE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
@@ -206,7 +206,8 @@ export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <p>SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.</p>
 <p><a href="${PROGRAM.file}"><b>Download SPEEDSYS ${PROGRAM.version}</b></a> (SPEEDSYS.EXE, ${PROGRAM.kb} KB)<br>
 Last updated ${PROGRAM.date}<br>
-${ABOUT.map(([text, href]) => `<a href="${href}">${text}</a>`).join(' | ')}</p>
+${ABOUT.map(([text, href]) => `<a href="${href}">${text}</a>`).join(' | ')}<br>
+SPEEDSYS ${PROGRAM.version} is still in beta. <a href="#releases">Release notes</a></p>
 <form method="get" action="/search"><p>All results with a processor, chipset, drive or controller:<br>
 <input type="text" name="q" size="30" maxlength="200"> <input type="submit" value="Search"></p></form>
 <form method="get" action="/find"><p>All results sent under a name:<br>
@@ -215,4 +216,7 @@ ${ABOUT.map(([text, href]) => `<a href="${href}">${text}</a>`).join(' | ')}</p>
 </ul>
 <form method="post" action="/show" enctype="multipart/form-data"><p>With a text report of SPEEDSYS 4.78 or newer, for example SSTREP00.TXT:<br>
 <input type="file" name="report"> <input type="submit" value="Show the report"><br>
-Serial numbers, names and comments in it are not saved.</p></form>`);
+Serial numbers, names and comments in it are not saved.</p></form>
+<h2><a name="releases">Release history of SPEEDSYS ${PROGRAM.version}</a></h2>
+${RELEASES.map(([date, changes]) => `<h3>${date}</h3>\n<ul>${changes.map(t => `<li>${esc(t)}`).join('\n')}\n</ul>`).join('\n')}
+<p><a href="${CHANGES}">All changes since 4.79</a></p>`);

@@ -6,7 +6,7 @@
 import './speedsys-code.js';
 import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
-import { ABOUT, PROGRAM } from './download.js';
+import { ABOUT, CHANGES, PROGRAM, RELEASES } from './download.js';
 import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
 import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from './links.js';
@@ -292,15 +292,28 @@ function home() {
     el('p', {}, 'SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.'),
     el('div', { className: 'two home' },
       card('Download', 0, el('p', {}, el('a', { className: 'button', href: PROGRAM.file, download: '' }, `Download SPEEDSYS ${PROGRAM.version}`)), el('p', {}, `SPEEDSYS.EXE, ${PROGRAM.kb} KB`), el('p', {}, `Last updated ${PROGRAM.date}`),
-        el('p', {}, ABOUT.map(([text, href], i) => [i ? ' | ' : '', el('a', { href, target: '_blank', rel: 'noopener' }, text)]))),
+        el('p', {}, ABOUT.map(([text, href], i) => [i ? ' | ' : '', el('a', { href, target: '_blank', rel: 'noopener' }, text)])),
+        el('p', { className: 't-yellow' }, `SPEEDSYS ${PROGRAM.version} is still in beta. `, el('a', { href: '#releases' }, 'Release notes'))),
       card('Search', 1, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 200, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
         el('p', {}, el('a', { href: '/search' }, 'View all results'))),
       card('By name', 2, find),
       card('With a phone', 3, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
-      card('With a file', 4, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong)));
+      card('With a file', 4, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong),
+      releases()));
+}
+
+function releases() {
+  const box = card(`Release history of SPEEDSYS ${PROGRAM.version}`, 5, RELEASES.map(([date, changes]) => [el('h3', {}, date), el('ul', {}, changes.map(t => el('li', {}, t)))]),
+    el('p', {}, el('a', { href: CHANGES, target: '_blank', rel: 'noopener' }, 'All changes since 4.79')));
+  box.id = 'releases';
+  return box;
 }
 
 function start() {
+  if (location.hash === '#releases' && location.pathname === '/') {   /* a place on the home page, not a code */
+    if (!document.getElementById('releases')) home();
+    return document.getElementById('releases').scrollIntoView();
+  }
   const at = /^\/([ru])\/([^/]+)$/.exec(location.pathname);
   if (at) (at[1] === 'r' ? saved : person)(at[2]); else if (location.hash.length > 1) fromAddress(bare(location.hash));
   else if (location.search.length > 100) fromAddress(bare(location.search)); else home();

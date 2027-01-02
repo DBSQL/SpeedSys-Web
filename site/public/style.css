@@ -152,7 +152,8 @@ input[type=checkbox] { width: 20px; min-height: 20px; vertical-align: middle; }
 .found th { vertical-align: bottom; } .found [align="right"], .found td:nth-child(7), .found td:last-child, .found:not(.vga) td:nth-child(10) { width: 1px; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td[align="right"], .found:not(.vga) td:nth-child(10) { min-width: 0; } .found td:nth-child(6) { min-width: 8.5em; } .found td:nth-child(7) { white-space: nowrap; } .found td:nth-child(8), .found:not(.vga) td:nth-child(9) { min-width: 8em; } .found td:last-child { white-space: nowrap; } .found.vga td:nth-child(9) { white-space: nowrap; } .scroll.found [align="right"] { text-align: right; }
 .ranks td:nth-child(3) { width: 45%; min-width: 9em; } .ranks td:first-child { white-space: normal; min-width: 9em; } .ranks svg { display: block; }
 @media (min-width: 900px) { .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two > .across { grid-column: 1 / -1; } .two > section { align-self: start; } }
-.home > section { align-self: stretch; } .home > .o0 { grid-column: 1 / -1; }
+.home > section { align-self: stretch; } .home > .o0, .home > .o5 { grid-column: 1 / -1; }
+#releases { scroll-margin-top: 16px; } #releases h3 { margin: 14px 0 4px; font-size: 1rem; font-weight: 400; color: var(--green); } #releases ul { margin: 0; padding-left: 1.4em; } #releases li { margin: 2px 0; }
 .card > svg { display: block; width: 100%; } .card > svg text { font-size: 12px; fill: var(--white); } .card > svg .mine { fill: var(--yellow); }
 .others { fill: var(--bar); } .edge { stroke: var(--teal); } .me { stroke: var(--yellow); stroke-width: 2; }
 .means { display: grid; gap: 8px; margin-top: 10px; } .means > div > div { position: relative; height: 22px; border: 1px solid var(--teal); }

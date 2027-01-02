@@ -154,11 +154,10 @@ export function search(a) {
   if (a.by && a.by !== 'disk_read' && !shown.includes(a.by)) shown.push(a.by);
   /* The clock at the end of a processor's name has its own column */
   const split = s => { const m = /^(.*\S) +(\d+) ?MHz$/i.exec(s || ''); return m ? [m[1], m[2]] : [s, '']; };
-  /* Decimals only where a number has less than three digits without them. Spaces in place of those that others in the column
-   * have keep the decimal points below each other */
-  const decimals = v => v > 0 ? Math.max(0, 2 - Math.floor(Math.log10(+v.toPrecision(3)))) : 0, most = Object.fromEntries(shown.map(k => [k, Math.max(0, ...a.results.map(r => decimals(r[k])))]));
-  const exact = (k, v) => { const n = decimals(v); return (v === null ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: n, maximumFractionDigits: n })) + '&nbsp;'.repeat(most[k] - n + (most[k] && !n ? 1 : 0)); };
-  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(r.bus || '')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td><td>${esc(r.transfer || '')}</td>${shown.map(k => `<td align="right">${exact(k, r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
+  /* Decimals only where a number has less than three digits without them */
+  const decimals = v => v > 0 ? Math.max(0, 2 - Math.floor(Math.log10(+v.toPrecision(3)))) : 0;
+  const exact = v => { const n = decimals(v); return v === null ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: n, maximumFractionDigits: n }); };
+  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(r.bus || '')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td><td>${esc(r.transfer || '')}</td>${shown.map(k => `<td align="right">${exact(r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack full"><h1>Search the results</h1>
 ${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>

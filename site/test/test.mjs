@@ -458,6 +458,7 @@ group('emulators', async () => {
   let t = (await go('/charts?what=cpu&by=cpu_index')).text; ok('charts: left out', />40<\/td>/.test(t) && !/PENTIUM|AM5X86|>45</.test(t) && t.includes('Include them'), t);
   t = (await go('/search')).text; ok('search: no fields for verified or emulated ones', !/name="(checked|emulated)"/.test(t) && !t.includes('without emulated'), t);
   ok('dates are YYYY-MM-DD', /<td>20\d\d-[01]\d-[0-3]\d/.test(t) && /Saved 20\d\d-[01]\d-[0-3]\d/.test((await go('/r/' + real.id)).text), t);
+  ok('search: the headings', t.includes('for="storage">Storage Controller<') && t.includes('for="drive">Storage<') && t.includes('<th>Storage Controller</th><th>Storage</th><th>Processor benchmark</th><th>Memory MB/s</th><th>Storage Score</th><th>Reported</th>') && t.includes('>Storage Score, fastest first<'), t);
   ok('search: linear read only when sorted by it', !t.includes('<th>Linear read') && (await go('/search?sort=disk_read')).text.includes('<th>Linear read'), t);
   ok('search: says what a chart left out', (await go('/search?emulated=no')).text.includes('1 result, without emulated ones'));
   t = (await go('/charts?what=cpu&by=cpu_index&emulated=1')).text; ok('charts: included', />45<\/td>/.test(t) && t.includes('Leave them out'), t);
@@ -502,6 +503,54 @@ group('emulators', async () => {
     ok(`display: ${what}`, at(`Emulator          : ${want}`, r) && texts(r).some(([x, y, s], i, l) => x === 18 && s === 'Emulator' && l[i + 1][1] === y && l[i + 1][2] === ': ' + want), JSON.stringify([shown(r).match(/Emul.*/), texts(r).filter(x => x[0] < 310)])); }
   const off = judged(parse(clean(more('Emulator          : 86Box'))), { ruling: 0 }); ok('display: overruled', at('', off) && !texts(off).some(x => /Emulator/.test(x[2])));
 }),
+group('links to The Retro Web', async () => {
+  const { address, nameOf, pathOf, search: findOn, textFor } = await import('../public/links.js');
+  const not = (t, part = 'board') => { try { pathOf(t, part); return ''; } catch (e) { return e.message; } };
+  for (const [t, part, want] of [['https://theretroweb.com/motherboards/s/asus-a7v333', 'board', '/motherboards/s/asus-a7v333'], [' theretroweb.com/motherboards/s/asus-a7v333/#downloads ', 'board', '/motherboards/s/asus-a7v333'],
+    ['http://www.TheRetroWeb.com/chipsets/1169?x=1', 'chipset', '/chipsets/1169'], ['https://theretroweb.com/chips/250', 'video', '/chips/250'], ['https://theretroweb.com/expansioncards/s/promise-eide2300-plus', 'storage', '/expansioncards/s/promise-eide2300-plus']]) ok(`address: ${t}`, pathOf(t, part) === want, pathOf(t, part));
+  for (const t of ['https://example.org/motherboards/s/x', 'https://theretroweb.com.example.org/motherboards/s/x', 'https://example.org/?https://theretroweb.com/motherboards/s/x', 'https://x@theretroweb.com/motherboards/1', 'javascript:alert(1)//theretroweb.com/motherboards/1',
+    'https://theretroweb.com/motherboards', 'https://theretroweb.com/motherboards/s/', 'https://theretroweb.com/motherboards/s/../../login', 'https://theretroweb.com/motherboards/s/"><b>', `https://theretroweb.com/motherboards/s/${'x'.repeat(200)}`]) ok(`no address: ${t.slice(0, 70)}`, /^This is not the address/.test(not(t)), not(t));
+  ok('no address: empty, or another kind', /^Paste/.test(not(' ')) && /mainboard.*theretroweb\.com\/motherboards\/$/.test(not('https://theretroweb.com/chips/1')) && /\/chipsets\/ or /.test(not('https://theretroweb.com/motherboards/1', 'chipset')), not('https://theretroweb.com/chips/1'));
+  ok('names', nameOf('/motherboards/s/gigabyte-ga-g33m-s2-rev-1-x') === 'GIGABYTE GA G33M S2 REV 1 X' && nameOf('/chips/250') === '' && textFor('/chips/250') === 'chip 250 on The Retro Web' && address('/chips/250') === 'https://theretroweb.com/chips/250');
+  ok('the web search', decodeURIComponent(findOn({ part: 'board', find: 'ASUS A7V333' })).endsWith('?q=site:theretroweb.com/motherboards ASUS A7V333') && decodeURIComponent(findOn({ part: 'video', find: 'NVIDIA GEFORCE4 MX 440SE WITH AGP 8X [NV18.2] GUI+3D ACCELERATOR' })).endsWith('?q=site:theretroweb.com NVIDIA GEFORCE4 MX 440SE WITH AGP 8X'), findOn({ part: 'video', find: 'A [B] & C' }));
+
+  const env = environment(':memory:', 'test-only', {}); let ip = 0;
+  const go = async (path, body, cookie = '', more = {}, host = 'https://dbcc.net') => { const r = await worker.fetch(new Request(host + path, { method: body === undefined ? 'GET' : 'POST', body, headers: { 'CF-Connecting-IP': '10.3.0.' + ip++, Cookie: cookie, ...(body !== undefined && { Origin: host }), ...more } }), env);
+    const text = await r.text(); let a = {}; try { a = JSON.parse(text); } catch { /* a page */ } return { status: r.status, text, to: r.headers.get('Location'), cookie: r.headers.getSetCookie()[0]?.split(';')[0], ...a }; };
+  const login = async (name, k) => (await go('/login/password', JSON.stringify({ do: 'new', name, fresh: k.repeat(43) }))).cookie, form = f => new URLSearchParams(f);
+  const ann = await login('Ann', 'a'), bob = await login('Bob', 'b'), A = 'https://theretroweb.com/motherboards/s/asus-vl-i486sv2gx4', C = 'https://theretroweb.com/chipsets/55';
+  const set = (id, part, link, who = ann, more = {}) => go(`/api/results/${id}/link`, form({ part, ...(link && { link }), ...more }), who), of = async (id, who) => Object.fromEntries((await go('/api/results/' + id, undefined, who)).parts.map(p => [p.part, p]));
+  /* made for this: its board is not known, its chipset is */
+  const save = async (index, who, chipset = 'SIS 85C471') => (await go('/api/results', machine({ index, chipset, board: '' }), who)).id, one = await save(1, ann), two = await save(2, bob), three = await save(3, bob), other = await save(4, bob, 'UMC 8881'), free = await save(5);
+  let p = await of(one, ann); ok('the owner sees all four, others none', Object.keys(p).join() === 'board,chipset,storage,video' && p.chipset.text === 'SIS 85C471' && Object.keys(await of(one)).length === 0 && Object.keys(await of(one, bob)).length === 0, JSON.stringify(p));
+  ok('a board without a name is searched by its chipset', p.board.text === '' && p.board.find === 'SIS 85C471 TEST', JSON.stringify(p.board));
+  ok('only the owner', (await set(one, 'board', A, '')).status === 401 && (await set(one, 'board', A, bob)).status === 403 && (await set(free, 'board', A, bob)).status === 403 && (await go('/link', form({ id: one, part: 'board', link: A }), bob)).status === 403);
+  ok('not from another site', (await go(`/api/results/${one}/link`, form({ part: 'board', link: A }), ann, { Origin: 'https://example.org' })).status === 403 && (await go('/link', form({ id: one, part: 'board', link: A }), ann, { Origin: 'https://example.org' })).status === 403);
+  ok('not over plain HTTP', (await go(`/api/results/${one}/link`, form({ part: 'board', link: A }), ann, {}, 'http://dbcc.net')).status >= 400);
+  ok('wrong ones', (await set(one, 'board', 'https://example.org/motherboards/1')).status === 400 && (await set(one, 'board')).status === 400 && (await set(one, 'x', A)).status === 400 && (await set(one, 'constructor', A)).status === 400 && Object.keys(await of(one)).length === 0);
+  const r = await set(one, 'board', A + '?x=1'); ok('set', r.status === 200 && r.parts.length === 4 && r.parts[0].path === '/motherboards/s/asus-vl-i486sv2gx4', r.text); await set(one, 'chipset', C);
+  p = await of(one); ok('now everybody sees them', p.board.path === '/motherboards/s/asus-vl-i486sv2gx4' && p.chipset.path === '/chipsets/55' && !p.storage && !('suggest' in p.board), JSON.stringify(p));
+  let t = (await go('/r/' + one)).text; ok('on the simple page', t.includes(`<a href="${A}">ASUS VL I486SV2GX4</a>`) && t.includes(`<a href="${C}">chipset 55 on The Retro Web</a>`) && !t.includes('action="/link"') && !(await go('/r/' + two)).text.includes('The Retro Web'), t.slice(900, 3500));
+  ok('the code stays as it is', (await go('/api/results/' + one)).code === machine({ index: 1, chipset: 'SIS 85C471', board: '' }));
+  p = await of(two, bob); ok('offered to the same chipset', p.chipset.suggest === '/chipsets/55' && p.board.suggest === null && !p.chipset.path && Object.keys(await of(two)).length === 0 && (await of(other, bob)).chipset.suggest === null, JSON.stringify(p));
+  t = (await go('/r/' + two, undefined, bob)).text; ok('with yes and no on the simple page', t.includes('value="Yes"') && t.includes(`name="link" value="${C}"`) && t.includes('value="Add link"'), t.slice(900, 3500));
+  ok('yes', (await go('/link', form({ id: two, part: 'chipset', link: C }), bob)).to === '/r/' + two && (await of(two)).chipset.path === '/chipsets/55');
+  await set(three, 'chipset', '', bob, { do: 'no' }); ok('no', Object.keys(await of(three)).length === 0 && (await of(three, bob)).chipset.suggest === null && !(await go('/r/' + three)).text.includes('The Retro Web'));
+  await set(other, 'chipset', 'https://theretroweb.com/chipsets/9', bob);
+
+  const ids = async q => [...new Set((await go('/search?' + q)).text.match(/\/r\/\w{8}/g) || [])].map(x => x.slice(3)).sort().join();
+  ok('search by the name in a link', await ids('q=i486sv2gx4') === one && await ids('board=ASUS+VL/I486SV2GX4') === one && await ids('video=i486sv2gx4') === '' && await ids('board=i486sv2gx4&q=nothing') === '' && (await ids('chipset=85c471')).split(',').length === 4, await ids('q=i486sv2gx4'));
+  const { views } = await import('../public/view.js'), { default: D } = await import('../../web/speedsys-code.js'), kit = { el: (tag, props, ...k) => k.flat(9).filter(Boolean).join(''), card: (...k) => k.flat(9).join(), list: rows => rows.map(x => x.flat(9).filter(Boolean).join('|')).join('\n'), lineChart: () => '', bar: () => '' };
+  const shown = (board, parts) => views(kit).result(Object.assign(D.decode(machine({})), { board, parts })).left.join('\n'), mine = [{ part: 'board', path: '/motherboards/s/asus-x' }];
+  ok('an unknown board gets its name', shown('', mine).includes('Mainboard|ASUS X|says the submitter') && shown('REAL', mine).includes('Mainboard|REAL\n') && shown('', []).includes('Mainboard|Unknown'), shown('', mine).slice(0, 900));
+
+  const admin = f => go('/admin', f && form(f), '', { Authorization: 'Basic ' + btoa('x:test-only') }); t = (await admin()).text;
+  ok('admin: shown', t.includes(`<a href="${A}">/motherboards/s/asus-vl-i486sv2gx4</a>`) && t.split('Remove the links').length === 4, t.split('Remove the links').length);
+  await admin({ id: one, do: 'unlink' }); ok('admin: removed', Object.keys(await of(one)).length === 0 && Object.keys(await of(two)).length === 1);
+  await set(two, 'chipset', '', bob, { do: 'remove' }); ok('the owner removes one', Object.keys(await of(two)).length === 0 && (await of(one, ann)).chipset.suggest === null);
+  await admin({ id: other, do: 'hide' }); ok('not for a hidden one', (await set(other, 'chipset', C, bob)).status === 403); await admin({ id: other, do: 'delete' });
+  ok('deleted with the result', (await env.DB.prepare('SELECT COUNT(*) AS n FROM links WHERE id = ?').bind(other).first()).n === 0);
+}),
 group('similar ones', async () => {
   const { factsOf, compare, keep } = await import('../src/search.js'), { decode } = (await import('../../web/speedsys-code.js')).default, env = environment(':memory:', 'x'), f = (name, cpuid, mhz) => { const r = decode(machine({})); Object.assign(r.cpu, { name, cpuid, mhz }); return factsOf(r); };
   for (const [name, id, want] of [['AMD AM5X86', '04E4', 4], ['CYRIX CX486DLC', null, 4], ['INTEL 386DX', null, 3], ['INTEL PENTIUM', '052C', 5], ['AMD K6-2', '058C', 5], ['CYRIX M II', '0601', 5], ['INTEL PENTIUM II', '0651', 6], ['AMD ATHLON XP', '06A0', 6], ['INTEL PENTIUM 4', '0F29', 15], ['INTEL PENTIUM III', null, 6], ['WHO KNOWS', null, null], [null, null, null]]) ok(`class: ${name} ${id}`, f(name, id, 100).cpu_class === want, f(name, id, 100).cpu_class);
@@ -528,7 +577,9 @@ group('an older database', async () => {
   const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(':memory:'), now = readFileSync(at('../src/schema.sql'), 'utf8'), old = now.replace(/^  (said|ruling|emulator|cpu_class|cpu_mhz|disk_flash|disk_mb) .*\n/gm, '').replace(/,( *--.*\n\);)/, '$1');
   const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(x => x.name).sort().join();
   db.exec(old); const before = columns('results'); for (const f of ['emulator', 'similar']) db.exec(readFileSync(at(`../src/${f}.sql`), 'utf8')); const got = columns('results') + columns('facts');
-  db.exec('DROP TABLE results; DROP TABLE facts'); db.exec(now); ok('the same columns after the change', got === columns('results') + columns('facts') && before !== columns('results'), got);
+  db.exec('DROP TABLE results; DROP TABLE facts'); db.exec(now);
+  const links = columns('links'); db.exec('DROP TABLE links'); db.exec(readFileSync(at('../src/links.sql'), 'utf8')); ok('the same table for links', links && links === columns('links'), links);
+  ok('the same columns after the change', got === columns('results') + columns('facts') && before !== columns('results'), got);
 }),
 group('limit', async ({ dos }) => {
   /* 45: a new minute can start in between, and then one of the two still gets more than 20 */

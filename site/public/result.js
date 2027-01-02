@@ -8,6 +8,7 @@ import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
 import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
+import { HOW, PARTS, address as onWeb, search as findOn, textFor } from './links.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from './report.js';
@@ -128,10 +129,47 @@ function claim(id, me, ask, typed, label) {
     try {
       const res = await fetch(`/api/results/${id}/claim`, { method: 'POST', body: typed ? box.value : '' }), a = await res.json();
       if (!res.ok) throw new Error(a.error);
+      const old = document.querySelector('.parts');
+      if (old && a.mine) old.replaceWith(parts(id, { mine: true }));
       form.closest('.by').replaceWith(sender(id, a, me));
     } catch (x) { bad.textContent = x instanceof TypeError ? 'The server can not be reached.' : x.message; button.disabled = false; }
   };
   return form;
+}
+
+/* The links to The Retro Web. Its owner sets them here: the page of a part is found with a web search, and
+ * the address pasted. What somebody already gave the same part only needs a yes. */
+function parts(id, a) {
+  const box = el('div', { className: 'parts' });
+  const out = (path, text) => el('a', { href: onWeb(path), target: '_blank', rel: 'noopener' }, text);
+  const draw = all => {
+    box.hidden = !all.length;
+    /* Those without a link are folded up, but stay open while the owner is busy with them */
+    const set = all.filter(p => p.path), not = all.filter(p => !p.path), n = not.filter(p => p.suggest).length, open = !!box.querySelector('details[open]');
+    box.replaceChildren(...(set.length ? [el('h3', {}, 'Parts on The Retro Web'), ...set.map(line)] : []),
+      ...(not.length ? [el('details', { open }, el('summary', {}, `Link its parts to The Retro Web${n ? ` (${n} to confirm)` : ''}`), el('p', { className: 'soft' }, HOW), not.map(line))] : []));
+  };
+  const line = p => {
+    const bad = el('p', { role: 'alert', className: 't-yellow' }), name = PARTS[p.part].name;
+    const send = async (what, button) => {
+      bad.textContent = ''; button.disabled = true;
+      try {
+        const res = await fetch(`/api/results/${id}/link`, { method: 'POST', body: new URLSearchParams({ part: p.part, ...what }) }), x = await res.json();
+        if (!res.ok) throw new Error(x.error);
+        draw(x.parts);
+      } catch (e) { bad.textContent = e instanceof TypeError ? 'The server can not be reached.' : e.message; button.disabled = false; }
+    };
+    const act = (text, what) => { const b = el('button', { type: 'button', className: 'quiet', ariaLabel: `${text}: ${name}` }, text); b.onclick = () => send(what, b); return b; };
+    const row = (...kids) => el('div', { className: 'part' }, el('span', { className: 'soft' }, name), el('div', {}, kids, bad));
+    if (p.path) return row(el('div', { className: 'ask' }, out(p.path, textFor(p.path)), a.mine && act('Remove', { do: 'remove' })));
+    const link = el('input', { type: 'url', maxLength: 300, spellcheck: false, placeholder: `theretroweb.com/${PARTS[p.part].kinds[0]}/...`, ariaLabel: `Address for the ${name.toLowerCase()}` }), add = el('button', { type: 'submit' }, 'Add Link');
+    const form = el('form', { className: 'ask', noValidate: true }, p.find && el('a', { className: 'button', href: findOn(p), target: '_blank', rel: 'noopener' }, 'Find it'), link, add);
+    form.onsubmit = e => { e.preventDefault(); send({ link: link.value }, add); };
+    return row(p.text || 'Unknown', p.suggest && el('div', { className: 'ask' }, el('span', {}, 'Is it ', out(p.suggest, textFor(p.suggest)), '?'), act('Yes', { link: onWeb(p.suggest) }), act('No', { do: 'no' })), form);
+  };
+  if (a.parts) draw(a.parts);
+  else { box.hidden = true; if (a.mine) fetch(`/api/results/${id}`).then(async res => { if (res.ok) draw((await res.json()).parts); }).catch(() => { /* they are on the saved page */ }); }
+  return box;
 }
 
 /* The box to say that it was an emulator, before submitting, or null */
@@ -202,7 +240,7 @@ function unsaved(code, r) {
       text.textContent = a.isNew ? 'Saved. This page is now public.' : 'These results were already saved.';
       show(code, judged(r, a), bar);   /* with what the sender said */
       if (said) said.all.remove();
-      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), pictures(a.id));
+      button.replaceWith(link(a.id)); bar.append(sender(a.id, a, me), parts(a.id, a), pictures(a.id));
     } catch (e) {
       text.textContent = `Not saved: ${e instanceof TypeError ? 'the server can not be reached.' : e.message}`;
       button.disabled = false; button.textContent = 'Try again';
@@ -216,8 +254,8 @@ async function saved(id) {
     const res = await fetch(`/api/results/${encodeURIComponent(id)}`), a = await res.json();
     if (!res.ok) return message('Not found', a.error);
     const me = await whoAmI();
-    show(a.code, judged(isReport(a.code) ? parse(a.code, SpeedsysCode.emulator) : SpeedsysCode.decode(a.code), a), el('div', { className: 'card save' },
-      el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me), pictures(a.id)));
+    show(a.code, Object.assign(judged(isReport(a.code) ? parse(a.code, SpeedsysCode.emulator) : SpeedsysCode.decode(a.code), a), { parts: a.parts }), el('div', { className: 'card save' },
+      el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me), parts(a.id, a), pictures(a.id)));
   } catch { message('This does not work right now', 'The result could not be loaded. Try again later.'); }
 }
 

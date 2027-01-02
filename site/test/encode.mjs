@@ -156,10 +156,10 @@ End of report.
 `;
 }
 /* A made-up machine with the values that can be searched and compared. windows: 1 for a test under Windows */
-export function machine({ cpu = 'TEST 486', mhz = 66, index = 30, chipset = 'TEST CHIPSET', ram = 20, drive = 'TEST DRIVE', read = 2000, score = 100, access = 20, vlb = 0, pci = [], windows = 0 }) {
+export function machine({ cpu = 'TEST 486', mhz = 66, index = 30, chipset = 'TEST CHIPSET', board = 'TEST BOARD', ram = 20, drive = 'TEST DRIVE', read = 2000, score = 100, access = 20, vlb = 0, pci = [], windows = 0 }) {
   const b = new Bits(), n = v => Math.round(v * 100);
   b.put(1, 4).num(480).put(windows, 1).put(0, 1).text(cpu).num(mhz).put(0, 2).num(0).put(0, 5).nums(16, 8, 0, 0, n(index), n(ram * 1.5));
-  b.text('TEST BIOS').put(0, 1).text('01/01/95').text('TEST BOARD').text(chipset).text('MS-DOS 6.22').nums(12000, 700).put(0, 1);
+  b.text('TEST BIOS').put(0, 1).text('01/01/95').text(board).text(chipset).text('MS-DOS 6.22').nums(12000, 700).put(0, 1);
   b.put(1, 1).put(0, 1).put(0, 10);
   for (let k = 0; k < 3; k++) b.nums(n(ram)).nums(n(ram), n(ram));
   b.put(1, 2).put(0, 1).text(drive).num(500).nums(0, 0, 0, 0, n(access)).nums(0, 0, 0).nums(read, read, read).nums(0, 0, 0).nums(read * 1.2 | 0, n(score)).put(0, 1).put(0, 1).nums(0, 0, 0);

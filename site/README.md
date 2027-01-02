@@ -76,6 +76,15 @@ codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` or
 are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
 2026-12-29 18:22 don't, so for them all disk controllers of the board are listed.
 
+## Links to The Retro Web
+
+The owner of a result, who has to be logged in, can link its mainboard, chipset, storage controller and video card to
+their pages on theretroweb.com. "Find it" opens a web search for the part, as that site's own search can't be filled in
+from outside. When another result with the same part has a link already, the owner is asked "Is it this one?".
+Only the path of an address is kept, in the table `links`; the site never reads anything from The Retro Web. The name
+in the address of a mainboard is shown where the PC didn't tell it, as "says the submitter", and the search finds it.
+The admin page can remove the links of a result. The rules are in `public/links.js`, the database part in `src/links.js`.
+
 ## Emulators and virtual machines
 
 A result can have a tag, on its page, in the lists, the search and the pictures:
@@ -179,6 +188,7 @@ or in PowerShell without Node.js:
 | `src/schema.sql` | The database |
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
 | `src/similar.sql` | The columns that tell what is similar, for a database from before the comparison used them; to run once |
+| `src/links.sql`, `src/links.js`, `public/links.js` | Links to The Retro Web: the table for a database from before them (to run once), the server part, the rules |
 | `public/emulator.js` | The rules for the emulator tag |
 | `public/` | For newer browsers: `view.js` says what a result page contains (also for `plain.js`), `result.js` shows it, `chart.js` draws the graphs and bars, `marks.js` has the processors and drives at the bars (those of a "Limit" are estimates, not measurements), `report.js` reads text reports, `pcx.js` pictures, `password.js` has the password forms, `name.js` checks names |
 | `build.mjs` | Copies `public/` and `../web/speedsys-code.js` to `dist/` |
@@ -200,6 +210,7 @@ Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `s
 
     npx wrangler d1 execute speedsys --remote --file src/emulator.sql
     npx wrangler d1 execute speedsys --remote --file src/similar.sql
+    npx wrangler d1 execute speedsys --remote --file src/links.sql
 
 It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in
 PowerShell, use it for this window, and get wrangler if `node_modules` is missing:

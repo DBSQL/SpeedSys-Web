@@ -16,9 +16,10 @@
  *                           code can be a text report everywhere; see ../public/report.js
  *
  * For the script:
- *   GET  /api/results/ID    {id, code, created, source, name, waiting, owned, mine, said, ruling}   the last two: see emulator.js
+ *   GET  /api/results/ID    {id, code, created, source, name, waiting, owned, mine, said, ruling, parts}   said, ruling: see emulator.js; parts: links.js
  *   POST /api/results       the code as text, from the Submit button: {id, isNew, name, waiting}; ?emulated=1 if the sender says so
  *   POST /api/results/ID/emulated  1 or 0, only from its owner: {said}
+ *   POST /api/results/ID/link   part=, and link= or do=remove or do=no, only from its owner: {parts}. See links.js
  *   POST /api/results/ID/name   a name as text, once for each result: {name, waiting}
  *                           waiting: a name was sent over plain HTTP and is not public
  *   GET  /api/names/NAME?page=0 {name, more, results: [{id, created, source, cpu, drive, tag}]}
@@ -29,7 +30,7 @@
  *
  * Only over HTTPS:
  *   GET  /me                what a login has, and what it can claim
- *   POST /me, /logout, /forget, /claim, /emulated    its forms
+ *   POST /me, /logout, /forget, /claim, /emulated, /link    its forms
  *   GET  /login             see login.js
  *   GET, POST /admin        hide and delete results, mark emulated ones
  */
@@ -37,6 +38,7 @@ import SpeedsysCode from '../../web/speedsys-code.js';
 import { admin } from './admin.js';
 import { Refused, cleanName, go, goodName, secure, visitor } from './common.js';
 import { account, chooseName, forget, inside, login, logins, logout, password, siteOf } from './login.js';
+import { partsOf, setLink } from './links.js';
 import { catchUp, charts, compare, keep, search, tagOf } from './search.js';
 import { large, small } from './picture.js';
 import * as plain from './plain.js';
@@ -78,15 +80,16 @@ export default {
 async function route(request, env, url) {
   const path = url.pathname, get = request.method === 'GET' || request.method === 'HEAD';
   if (path === '/admin') return admin(request, env, url, visitor(request), decoded);
-  if (/^\/(me|login|logout|forget|claim|emulated)(\/|$)/.test(path)) return own(request, env, url);
+  if (/^\/(me|login|logout|forget|claim|emulated|link)(\/|$)/.test(path)) return own(request, env, url);
   const form = request.method === 'POST' && /^\/(show|save|name)$/.exec(path);
   if (form) return submitted(request, env, url, form[1]);
-  const naming = /^\/api\/results\/([0-9a-z]{8})\/(name|claim|emulated)$/.exec(path);
+  const naming = /^\/api\/results\/([0-9a-z]{8})\/(name|claim|emulated|link)$/.exec(path);
   if ((naming || path === '/api/results') && request.method === 'POST') {
     fromHere(request, url);
     if (naming && naming[2] !== 'name') {
       const me = await account(request, env, url);
       if (naming[2] === 'emulated') return json(await setSaid(request, env, me, naming[1], await limitedText(request) === '1'));
+      if (naming[2] === 'link') return json({ parts: await link(request, env, me, naming[1], new URLSearchParams(await limitedText(request))) });
       return json(await claim(request, env, me, naming[1], await limitedText(request)));
     }
     if (naming) return json(await setName(request, env, url, naming[1], await limitedText(request)));
@@ -109,7 +112,7 @@ async function route(request, env, url) {
     if (code) return plain.unsaved(code, decoded(code));
   }
   const one = /^\/api\/results\/([0-9a-z]{8})$/.exec(path);
-  if (one) return json(await byId(env, one[1], await account(request, env, url)));
+  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, decoded(a.code), a.mine) }); }
   if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length + 1 }); }
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
@@ -128,8 +131,9 @@ async function route(request, env, url) {
     return res;
   }
   if (path.startsWith('/r/')) {
-    const me = await account(request, env, url), a = await byId(env, path.slice(3), me);
-    return plain.saved(a, judged(decoded(a.code), a), secure(request, url), me, url.host);
+    const me = await account(request, env, url), a = await byId(env, path.slice(3), me), r = judged(decoded(a.code), a);
+    a.parts = await partsOf(env, a.id, r, a.mine);
+    return plain.saved(a, r, secure(request, url), me, url.host);
   }
   if (path.startsWith('/u/')) {
     const page = Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0);
@@ -170,6 +174,7 @@ async function own(request, env, url) {
   if (path === '/me') { await chooseName(env, me, f.get('name') || ''); return go(inside(f.get('to'))); }
   if (path === '/claim') { await claim(request, env, me, f.get('id') || '', f.get('name') || ''); return go(inside(f.get('to') || `/r/${f.get('id')}`)); }
   if (path === '/emulated') { await setSaid(request, env, me, f.get('id') || '', f.get('emulated') === '1'); return go(`/r/${f.get('id')}`); }
+  if (path === '/link') { await link(request, env, me, f.get('id') || '', f); return go(`/r/${f.get('id')}`); }
   throw new Refused(404, 'There is nothing here.');
 }
 
@@ -204,12 +209,21 @@ async function claim(request, env, me, id, typed) {
 
 /* The owner says if it was an emulator, also later. What the machine showed stays as it is. */
 async function setSaid(request, env, me, id, said) {
+  await onlyOwner(request, env, me, id);
+  await env.DB.prepare('UPDATE results SET said = ? WHERE id = ? AND owner = ? AND hidden = 0').bind(said ? 1 : 0, id, me.id).run();
+  return { said };
+}
+async function link(request, env, me, id, f) {
+  const { code } = await onlyOwner(request, env, me, id);
+  await setLink(env, id, f);
+  return partsOf(env, id, decoded(code), true);
+}
+async function onlyOwner(request, env, me, id) {
   if (!me) throw new Refused(401, 'Log in first.');
   if (!(await env.SAVE_LIMIT.limit({ key: visitor(request) })).success) throw new Refused(429, 'Too many at once. Wait a minute.');
-  const own = 'id = ? AND owner = ? AND hidden = 0';
-  if (!await env.DB.prepare(`SELECT 1 FROM results WHERE ${own}`).bind(id, me.id).first()) throw new Refused(403, 'Only the owner of a result can change this.');
-  await env.DB.prepare(`UPDATE results SET said = ? WHERE ${own}`).bind(said ? 1 : 0, id, me.id).run();
-  return { said };
+  const r = await env.DB.prepare('SELECT code FROM results WHERE id = ? AND owner = ? AND hidden = 0').bind(id, me.id).first();
+  if (!r) throw new Refused(403, 'Only the owner of a result can change this.');
+  return r;
 }
 
 /* The forms of the simple pages */

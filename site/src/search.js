@@ -1,6 +1,7 @@
 /* Finding results by what is in them, charts of the averages, and how one result
  * compares with the others. The table facts has what this needs, read from the codes. */
 import { judged, tag } from '../public/emulator.js';
+import { PARTS } from '../public/links.js';
 import { average, controller, mb, module, pciControllers, storage, videoCard } from '../public/text.js';
 
 const VERSION = 5;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
@@ -84,7 +85,12 @@ export async function search(env, params, decode) {
   const asked = {}, where = ['r.hidden = 0'], values = [];
   for (const k of ['q', ...Object.keys(TEXTS)]) {
     asked[k] = (params.get(k) || '').trim().slice(0, 100);
-    for (const w of plain(asked[k]).split(' ').filter(Boolean).slice(0, 8)) { where.push(`instr(f.${k === 'q' ? 'words' : k}, ?) > 0`); values.push(w); }
+    /* Also in the names that the owner's links have, where a space is in place of other characters */
+    const named = k === 'q' ? '' : Object.hasOwn(PARTS, k) ? ` AND l.part = '${k}'` : null;
+    for (const w of plain(asked[k]).split(' ').filter(Boolean).slice(0, 8)) {
+      const here = `instr(f.${k === 'q' ? 'words' : k}, ?) > 0`, other = named === null ? '' : w.replace(/[^A-Z0-9]+/g, ' ').trim();
+      where.push(other ? `(${here} OR EXISTS (SELECT 1 FROM links l WHERE l.id = r.id${named} AND instr(l.name, ?) > 0))` : here); values.push(w, ...(other ? [other] : []));
+    }
   }
   const by = Object.hasOwn(NUMBERS, params.get('sort') || '') ? params.get('sort') : '';
   if (by) where.push(`f.${by} IS NOT NULL`);

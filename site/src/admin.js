@@ -1,5 +1,6 @@
 /* The page to remove results: /admin, any user name, password ADMIN_PASSWORD.
  * Hide keeps the code, so that sending it again does not bring it back. */
+import { address } from '../public/links.js';
 import { secure } from './common.js';
 import { forget } from './login.js';
 import { catchUp, tagOf } from './search.js';
@@ -56,16 +57,17 @@ export async function admin(request, env, url, who, decode) {
       emulated: 'UPDATE results SET ruling = 1 WHERE id = ?',
       unmark: 'UPDATE results SET ruling = 0 WHERE id = ?',
       asfound: 'UPDATE results SET ruling = NULL WHERE id = ?',
+      unlink: 'DELETE FROM links WHERE id = ?',
       delete: 'DELETE FROM results WHERE id = ? AND hidden = 1',
     }[f.get('do')];
     if (!sql) return html('<p>Unknown action.</p>', 400);
     await env.DB.prepare(sql).bind(id).run();
-    if (f.get('do') === 'delete') await env.DB.prepare('DELETE FROM facts WHERE id = ? AND id NOT IN (SELECT id FROM results)').bind(id).run();
+    if (f.get('do') === 'delete') for (const t of ['facts', 'links']) await env.DB.prepare(`DELETE FROM ${t} WHERE id = ? AND id NOT IN (SELECT id FROM results)`).bind(id).run();
     return new Response(null, { status: 303, headers: { Location: here(pageOf(url)) } });
   }
   if (request.method !== 'GET') return html('<p>This does not work here.</p>', 405);
 
-  const page = pageOf(url), all = 'SELECT r.*, f.emulator FROM results r LEFT JOIN facts f ON f.id = r.id ';
+  const page = pageOf(url), all = "SELECT r.*, f.emulator, (SELECT GROUP_CONCAT(l.path, ' ') FROM links l WHERE l.id = r.id AND l.path <> '') AS links FROM results r LEFT JOIN facts f ON f.id = r.id ";
   await catchUp(env, decode);
   const { results } = await (sender ? env.DB.prepare(all + 'WHERE r.name_key = ? ORDER BY r.created DESC, r.id LIMIT ? OFFSET ?').bind(sender, PAGE + 1, page * PAGE)
     : env.DB.prepare(all + 'ORDER BY r.created DESC, r.id LIMIT ? OFFSET ?').bind(PAGE + 1, page * PAGE)).all();
@@ -75,14 +77,14 @@ export async function admin(request, env, url, who, decode) {
 <td><a href="${['report', 'picture'].includes(r.source) ? `/r/${esc(r.id)}` : `/#${esc(r.code)}`}">${esc(r.cpu || 'unknown')}</a></td><td>${esc(r.drive || '-')}</td>
 <td>${r.name ? `<a href="/admin?name=${esc(encodeURIComponent(r.name_key))}">${esc(r.name)}</a>${r.owner ? ' (login)' : ''}` : r.claim ? `${esc(r.claim)} (not confirmed)` : '-'}</td>
 <td>${esc(r.ip || '-')}</td><td class="ua">${esc(r.browser || '-')}</td>
-<td>${r.source === 'dos' ? 'W key' : ['report', 'picture'].includes(r.source) ? r.source : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td>
+<td>${r.source === 'dos' ? 'W key' : ['report', 'picture'].includes(r.source) ? r.source : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td><td>${r.links ? r.links.split(' ').map(x => `<a href="${esc(address(x))}">${esc(x)}</a>`).join('<br>') : '-'}</td>
 <td><form method="post" action="${esc(here(page))}"><input type="hidden" name="id" value="${esc(r.id)}">
-${r.hidden ? button(r, 'show', 'Show again') + button(r, 'delete', 'Delete for good') : button(r, 'hide', 'Hide')}${r.name || r.claim ? button(r, 'unname', 'Remove the name') : ''}${r.owner ? button(r, 'forget', 'Delete the login') : ''}${r.ruling === 1 ? '' : button(r, 'emulated', 'Mark as emulated')}${r.ruling === 0 ? '' : button(r, 'unmark', 'No emulator tag')}${r.ruling === null ? '' : button(r, 'asfound', 'Tag as found')}</form></td></tr>`).join('');
+${r.hidden ? button(r, 'show', 'Show again') + button(r, 'delete', 'Delete for good') : button(r, 'hide', 'Hide')}${r.name || r.claim ? button(r, 'unname', 'Remove the name') : ''}${r.owner ? button(r, 'forget', 'Delete the login') : ''}${r.ruling === 1 ? '' : button(r, 'emulated', 'Mark as emulated')}${r.ruling === 0 ? '' : button(r, 'unmark', 'No emulator tag')}${r.ruling === null ? '' : button(r, 'asfound', 'Tag as found')}${r.links ? button(r, 'unlink', 'Remove the links') : ''}</form></td></tr>`).join('');
   return html(`<h1>${sender ? `Results of ${esc(sender)}` : 'Saved results'}</h1>
 ${sender ? '<p><a href="/admin">All results</a></p>' : ''}
 <p>A hidden result stays hidden when it is sent again. A deleted one can come back that way. Only hidden results can be deleted. Deleting a login takes its name off all its results and frees the name. Times are UTC.</p>
 <p>The emulator tag comes from what the machine showed and what the sender says. "Mark as emulated" and "No emulator tag" overrule both; "Tag as found" takes that back.</p>
-${rows ? `<div class="scroll"><table><thead><tr><th>Saved</th><th>Processor</th><th>Drive</th><th>Name</th><th>IP address</th><th>Browser</th><th>From</th><th>Sent</th><th>State</th><th>Emulator</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing here.</p>'}
+${rows ? `<div class="scroll"><table><thead><tr><th>Saved</th><th>Processor</th><th>Drive</th><th>Name</th><th>IP address</th><th>Browser</th><th>From</th><th>Sent</th><th>State</th><th>Emulator</th><th>The Retro Web</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing here.</p>'}
 <p>${page ? `<a href="${esc(here(page - 1))}">Newer</a> ` : ''}${results.length > PAGE ? `<a href="${esc(here(page + 1))}">Older</a>` : ''}</p>`);
 }
 const pageOf = url => Math.min(1e5, Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0));

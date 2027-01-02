@@ -4,6 +4,7 @@
  * lineChart(...) and bar(name, value, scale). It must treat every text as text. */
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
+import { nameOf } from './links.js';
 import { VENDORS, clock, controller, kbs, module, steps, storage, tenths, videoCard, videoMemory, videoWrites, tsc } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
@@ -19,6 +20,9 @@ export const OWNED = 'This name belongs to a login. Only its owner can use it.';
 export const day = t => { const d = new Date(t), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 export const savedOn = a => `Saved ${day(a.created)}${a.source === 'dos' ? ', sent from DOS' : a.source === 'report' ? ', from a text report' : a.source === 'picture' ? ', from a picture' : ''}`;
 export const sentWith = r => r.source === 'dos' ? 'W' : r.source === 'report' ? 'Report, not verified' : r.source === 'picture' ? 'Picture, not verified' : 'Submit';
+
+/* The name of a board that the PC didn't tell, from its owner's link */
+const said = r => { const p = (r.parts || []).find(x => x.part === 'board' && x.path); return p ? nameOf(p.path) : ''; };
 
 export function views(kit) {
   const { el, card, lineChart } = kit;
@@ -54,7 +58,7 @@ export function views(kit) {
   function system(r) {
     const c = r.mbCache, found = c && c.kb;
     return card('Mainboard', 2, list([
-      ['Mainboard', r.board || 'Unknown'],
+      ['Mainboard', r.board || said(r) || 'Unknown', !r.board && said(r) && flag('says the submitter')],
       ['Chipset', r.chipset || 'Unknown'],
       ['MB Cache', ...mbCache(c)],
       ['Memory', unit(r.memoryMB, 'MB')],

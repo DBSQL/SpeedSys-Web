@@ -57,6 +57,15 @@ CREATE TABLE IF NOT EXISTS facts (
   disk_mb REAL,
   words    TEXT                       -- everything that can be searched
 );
+-- Links from the parts of a result to The Retro Web, set by its owner; see src/links.js
+CREATE TABLE IF NOT EXISTS links (
+  id      TEXT NOT NULL,              -- results.id
+  part    TEXT NOT NULL,              -- board, chipset, storage or video
+  path    TEXT NOT NULL,              -- after https://theretroweb.com; '' if the owner said no to a suggestion
+  name    TEXT NOT NULL,              -- the name in the path in capitals, to search for it, or ''
+  created INTEGER NOT NULL,
+  PRIMARY KEY (id, part)
+);
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account);
 CREATE INDEX IF NOT EXISTS results_owner ON results (owner, created);
 CREATE INDEX IF NOT EXISTS results_claim ON results (claim_key);

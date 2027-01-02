@@ -43,6 +43,11 @@ button:disabled { opacity: .6; cursor: default; }
 input { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; min-width: 0; flex: 1 1 160px; max-width: 24em; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); }
 .ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .save .by { flex: 1 1 100%; border-top: 1px dashed var(--teal); padding-top: 8px; }
+.parts { flex: 1 1 100%; border-top: 1px dashed var(--teal); padding-top: 8px; }
+.part { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); gap: 0 12px; padding: 6px 0; }
+.part .ask { align-items: center; margin-top: 4px; } .part .ask:first-child { margin-top: 0; } .part input { max-width: none; } .part p:empty { display: none; }
+.part a.button { min-width: 0; }
+@media (max-width: 600px) { .part { grid-template-columns: minmax(0, 1fr); } }
 /* label : value */
 dl { margin: 0; }
 dl > div { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); }

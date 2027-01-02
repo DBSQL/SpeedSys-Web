@@ -3,6 +3,7 @@
 import { INTEGRATED, address } from '../public/links.js';
 import { secure } from './common.js';
 import { forget } from './login.js';
+import { cardNames, nameCard } from './names.js';
 import { catchUp, tagOf } from './search.js';
 
 const PAGE = 100;
@@ -50,6 +51,7 @@ export async function admin(request, env, url, who, decode) {
       if (r && r.owner) await forget(env, r.owner);
       return new Response(null, { status: 303, headers: { Location: '/admin' } });
     }
+    if (f.get('do') === 'card') { await nameCard(env, id, String(f.get('name') || '')); return new Response(null, { status: 303, headers: { Location: '/admin' } }); }
     const sql = {
       hide: 'UPDATE results SET hidden = 1 WHERE id = ?',
       show: 'UPDATE results SET hidden = 0 WHERE id = ?',
@@ -80,11 +82,15 @@ export async function admin(request, env, url, who, decode) {
 <td>${r.source === 'dos' ? 'W key' : ['report', 'picture'].includes(r.source) ? r.source : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden === 2 ? 'deleted by its owner' : r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td><td>${r.links ? r.links.split(' ').map(x => x === INTEGRATED ? 'integrated' : `<a href="${esc(address(x))}">${esc(x)}</a>`).join('<br>') : '-'}</td>
 <td><form method="post" action="${esc(here(page))}"><input type="hidden" name="id" value="${esc(r.id)}">
 ${r.hidden ? button(r, 'show', 'Show again') + button(r, 'delete', 'Delete for good') : button(r, 'hide', 'Hide')}${r.name || r.claim ? button(r, 'unname', 'Remove the name') : ''}${r.owner ? button(r, 'forget', 'Delete the login') : ''}${r.ruling === 1 ? '' : button(r, 'emulated', 'Mark as emulated')}${r.ruling === 0 ? '' : button(r, 'unmark', 'No emulator tag')}${r.ruling === null ? '' : button(r, 'asfound', 'Tag as found')}${r.links ? button(r, 'unlink', 'Remove the links') : ''}</form></td></tr>`).join('');
+  const cards = sender || page ? [] : await cardNames(env);
   return html(`<h1>${sender ? `Results of ${esc(sender)}` : 'Saved results'}</h1>
 ${sender ? '<p><a href="/admin">All results</a></p>' : ''}
 <p>A hidden result stays hidden when it is sent again. A deleted one can come back that way. Only hidden results can be deleted. Deleting a login takes its name off all its results and frees the name. Times are UTC.</p>
 <p>The emulator tag comes from what the machine showed and what the sender says. "Mark as emulated" and "No emulator tag" overrule both; "Tag as found" takes that back.</p>
 ${rows ? `<div class="scroll"><table><thead><tr><th>Saved</th><th>Processor</th><th>Drive</th><th>Name</th><th>IP address</th><th>Browser</th><th>From</th><th>Sent</th><th>State</th><th>Emulator</th><th>The Retro Web</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing here.</p>'}
-<p>${page ? `<a href="${esc(here(page - 1))}">Newer</a> ` : ''}${results.length > PAGE ? `<a href="${esc(here(page + 1))}">Older</a>` : ''}</p>`);
+<p>${page ? `<a href="${esc(here(page - 1))}">Newer</a> ` : ''}${results.length > PAGE ? `<a href="${esc(here(page + 1))}">Older</a>` : ''}</p>
+${cards.length ? `<h1>Video cards by PCI number</h1>
+<p>SPEEDSYS has no name for these. The names come from the list of the PCI ID Project; one typed here goes first, and an empty one brings back the list's.</p>
+<div class="scroll"><table><thead><tr><th>Number</th><th>Results</th><th>Name</th></tr></thead><tbody>${cards.map(c => `<tr><td>${esc(c.id)}</td><td>${c.n}</td><td><form method="post" action="/admin"><input type="hidden" name="id" value="${esc(c.id)}"><input type="text" name="name" size="50" maxlength="100" aria-label="Name of ${esc(c.id)}" value="${esc(c.name || '')}"> <button name="do" value="card">Save</button>${c.source === 'admin' ? ' typed here' : c.name ? '' : ' no name found'}</form></td></tr>`).join('\n')}</tbody></table></div>` : ''}`);
 }
 const pageOf = url => Math.min(1e5, Math.max(0, parseInt(url.searchParams.get('page'), 10) || 0));

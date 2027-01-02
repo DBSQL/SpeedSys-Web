@@ -1,7 +1,7 @@
 /* The simple pages, for browsers from about 1995 on: tables, forms and colours as
  * HTML 3.2 has them, no script, no style sheet needed, nothing beyond ASCII. They
  * work over plain HTTP. Newer browsers run result.js, which replaces <main>. */
-import { FOUND, NUMBERS, ORDERS, TEXTS, VGA } from './search.js';
+import { FOUND, NUMBERS, ORDERS, TEXTS, VGA, fieldsOf } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
 import { ABOUT, NEEDS, PROGRAM } from '../public/download.js';
@@ -178,14 +178,15 @@ export function search(a) {
   const head = k => VGA[k] ? `${VGA[k].name.replace(' memory', '')}<br>${VGA[k].unit}` : esc(name(k) + (orders[k].unit ? `${NAMED[k] ? '' : ','} ${orders[k].unit}` : '')).replace(' ', '<br>');
   const heads = all => all.map(k => `<th align="right">${head(k)}</th>`).join(''), values = (r, all) => all.map(k => `<td align="right">${value(r, k)}</td>`).join('');
   /* The same search on the other screen */
-  const other = v => query({ view: v === 'vga' ? v : '', ...a.asked, sort: a.by && ORDERS[v][a.by] ? a.by : '', checked: a.checked ? '1' : '', emulated: a.emulated });
-  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(clock(r.bus))}</td>${values(r, first)}${own(r)}${values(r, shown)}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
+  const other = v => query({ view: v === 'vga' ? v : '', ...Object.fromEntries(['q', ...fieldsOf(v, {})].map(k => [k, a.asked[k]])), sort: a.by && ORDERS[v][a.by] ? a.by : '', checked: a.checked ? '1' : '', emulated: a.emulated });
+  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td align="right">${esc(clock(r.fsb))}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(clock(r.bus))}</td>${values(r, first)}${own(r)}${values(r, shown)}<td>${esc(day(r.created))}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack full"><div><h1>Search the results</h1>
 <p class="tabs">${Object.entries(VIEWS).map(([v, text]) => v === view ? `<b>${text}</b>` : `<a href="/search${other(v) && `?${other(v)}`}">${text}</a>`).join(' ')}</p></div>
-${box('Find', `<form method="get" action="/search" class="finder">${vga ? field('view', 'vga') : ''}${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
+${box('Find', `<form method="get" action="/search" class="finder${vga ? ' vga' : ''}">${vga ? field('view', 'vga') : ''}${fieldsOf(view, a.asked).map(k => words(k, NAMED[k] || TEXTS[k])).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(orders).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
+${words('q', 'Any words, or a Retro Web address')}
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus MHz</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">VGA<br>MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">CPU<br>MHz</th><th align="right">FSB<br>MHz</th><th>Chipset</th><th>Bus MHz</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">VGA<br>MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {
@@ -195,7 +196,7 @@ export function charts(a) {
 <p>Compare: ${pick(TEXTS, 'what', a.what)}<br>By: ${pick(NUMBERS, 'by', a.by)}</p>
 <p>${a.emulated ? 'Emulated and possibly emulated results are included.' : 'Emulated and possibly emulated results are left out.'} <a href="/charts?${query({ what: a.what, by: a.by, emulated: a.emulated ? '' : '1' })}">${a.emulated ? 'Leave them out' : 'Include them'}</a></p></div>
 ${box(`Average${m.unit ? ` in ${m.unit}` : ''}${m.lower ? ', less is better' : ''}`, a.rows.length ? `<div class="scroll left"><table class="ranks"><thead><tr><th>${esc(TEXTS[a.what])}</th><th>Average</th><th></th><th>Results</th></tr></thead><tbody>${a.rows.map(r =>
-    `<tr><td><a href="/search?${query({ [a.what]: r.name, sort: a.by, emulated: a.emulated ? '' : 'no' })}">${esc(r.name)}</a></td><td align="right">${number(a.by, r.mean)}</td><td><svg width="100%" height="16"><title>${number(a.by, r.low)} to ${number(a.by, r.high)}</title><rect y="2" height="12" width="${part(r.mean)}%" fill="#5555ff"/>${r.n > 1 ? `<line x1="${part(r.low)}%" x2="${part(r.high)}%" y1="8" y2="8" stroke="#ffffff"/>` : ''}</svg></td><td align="right">${fmt(r.n)}</td></tr>`).join('\n')}</tbody></table></div>
+    `<tr><td><a href="/search?${query({ view: a.what === 'video' && ORDERS.vga[a.by] ? 'vga' : '', [a.what]: r.name, sort: a.by, emulated: a.emulated ? '' : 'no' })}">${esc(r.name)}</a></td><td align="right">${number(a.by, r.mean)}</td><td><svg width="100%" height="16"><title>${number(a.by, r.low)} to ${number(a.by, r.high)}</title><rect y="2" height="12" width="${part(r.mean)}%" fill="#5555ff"/>${r.n > 1 ? `<line x1="${part(r.low)}%" x2="${part(r.high)}%" y1="8" y2="8" stroke="#ffffff"/>` : ''}</svg></td><td align="right">${fmt(r.n)}</td></tr>`).join('\n')}</tbody></table></div>
 <p class="soft">The white line goes from the slowest to the fastest result. Tests under Windows or in V86 mode are left out.</p>` : '<p>There are no results for this yet.</p>')}</div>`, 200, false);
 }
 

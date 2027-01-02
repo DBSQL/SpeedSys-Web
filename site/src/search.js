@@ -2,9 +2,10 @@
  * compares with the others. The table facts has what this needs, read from the codes. */
 import { judged, tag } from '../public/emulator.js';
 import { PARTS, anyPath } from '../public/links.js';
-import { average, controller, mb, module, pciControllers, storage, transfer, videoCard } from '../public/text.js';
+import { cardName } from './names.js';
+import { average, cardId, controller, mb, module, pciControllers, storage, transfer, videoCard } from '../public/text.js';
 
-const VERSION = 7;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
+const VERSION = 9;        /* add 1 when factsOf() or a list of names changes, never less: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
 export const FOUND = 100; /* the most results that a search shows */
@@ -23,6 +24,10 @@ export const NUMBERS = {
 export const VGA = { vga_13h: { name: 'Mode 13h', unit: 'MB/s' }, vga_x: { name: 'Mode X', unit: 'MB/s' }, vga_101h: { name: 'Mode 101h', unit: 'MB/s' }, vga_vesa: { name: 'VESA memory', unit: 'MB/s' } };
 /* By what each of the two search screens can be sorted */
 export const ORDERS = { storage: NUMBERS, vga: { cpu_index: NUMBERS.cpu_index, memory: NUMBERS.memory, ...VGA } };
+/* The fields of each screen, in the order of its columns; the mainboard has none */
+const FIELDS = { storage: ['cpu', 'chipset', 'storage', 'drive', 'board'], vga: ['cpu', 'chipset', 'video', 'board'] };
+/* One of the other screen too if the address asks for it, or nobody would see why there are so few results */
+export const fieldsOf = (view, asked) => [...FIELDS[view], ...Object.keys(TEXTS).filter(k => asked[k] && !FIELDS[view].includes(k))];
 
 /* Codes have only capitals, and reports write (tm) and (r) */
 const plain = s => (s || '').replace(/\((tm|r|c)\)/gi, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -52,6 +57,14 @@ const LIKE = {
 /* A bus clock with three digits; ~ if it was only worked out from another bus */
 const mhz = b => `${b.estimated ? '~' : ''}${+b.mhz < 1000 ? (+b.mhz).toPrecision(3) : Math.round(b.mhz)} MHz`;
 
+/* The front side bus: the processor's clock divided by its multiplier, as no result has it itself. It is the real clock, not
+ * the double or quadruple one of the data. A 286 or 386 runs at the clock of its bus. An Athlon's is never below 100 MHz:
+ * then its clock was measured wrong */
+function fsbOf(c) {
+  const name = plain(c.name), clock = c.tscMHz || c.mhz, by = c.multiplier || (/\b80?[23]86/.test(name) ? 1 : 0), fsb = clock > 0 && by > 0 ? clock / by : 0;
+  return !fsb || /ATHLON|DURON|SEMPRON/.test(name) && fsb < 95 ? '' : `${c.multiplier && c.multiplierAssumed ? '~' : ''}${fsb < 1000 ? fsb.toPrecision(3) : Math.round(fsb)}`;
+}
+
 /* The controller of the tested drive only. Where the result doesn't say which one it was, an IDE drive was on the board's
  * only IDE controller, if there is just one; else it is not known */
 function ofTested(r) {
@@ -63,36 +76,37 @@ export function factsOf(r) {
   const c = r.cpu, d = r.disk, m = r.memory, v = r.videoMemory || null, w = r.video || null;
   const some = v => v > 0 && Number.isFinite(v) ? v : null;
   const f = {
-    cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(videoCard(r)), drive: d ? plain(d.model) : '',
+    cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(videoCard(r)), video_id: cardId(r) || null, drive: d ? plain(d.model) : '',
     storage: plain(ofTested(r)),
     cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     cpu_class: classOf(c), cpu_mhz: some(c.mhz), disk_flash: d ? flashOf(d) : null, disk_mb: d && some(d.sizeMB),
-    bus: r.pciBus ? `PCI ${mhz(r.pciBus)}` : r.isa.mhz ? `ISA ${mhz(r.isa)}` : '', transfer: transfer(r),
+    bus: r.pciBus ? `PCI ${mhz(r.pciBus)}` : r.isa.mhz ? `ISA ${mhz(r.isa)}` : '', fsb: fsbOf(c), transfer: transfer(r),
     vga_kb: v && some(v.kb), vga_vesa: v && some(v.kbs), vga_13h: w && some(w.mode13h), vga_x: w && some(w.modeX), vga_101h: w && some(w.mode101h),
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
-  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, plain(r.eisaId), f.video, f.drive, f.storage, ...pciControllers(r).map(plain), plain(r.bios), plain(r.os), ...(r.hbas || []).map(c => plain(c.name === 'Unknown' ? '' : c.name)), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
+  f.words = [f.emulator && f.emulator !== '?' && plain(f.emulator), f.cpu, f.chipset, f.board, plain(r.eisaId), f.video, r.card && f.video_id, f.drive, f.storage, ...pciControllers(r).map(plain), plain(r.bios), plain(r.os), ...(r.hbas || []).map(c => plain(c.name === 'Unknown' ? '' : c.name)), ...(storage(r) || []).flatMap(c => [plain(c.name === 'Unknown' ? '' : c.name), ...c.drives.map(x => plain(x.text))]), c.cpuid, plain(r.version), ...r.modules.map(x => { const s = module(x); return plain(`${s.type || ''} ${s.part || ''}`); }), ...r.pci.map(p => `${p.vendor}:${p.device}`)].filter(Boolean).join(' | ').slice(0, 3000);
   return f;
 }
 
-const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'bus', 'transfer', 'vga_kb', ...Object.keys(VGA), 'odd', 'emulator', 'words'];
+const COLUMNS = [...Object.keys(TEXTS), 'video_id', ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'bus', 'fsb', 'transfer', 'vga_kb', ...Object.keys(VGA), 'odd', 'emulator', 'words'];
 /* Not marked as emulated, by anybody; the same rule as judged() */
 const UNMARKED = '(r.ruling IS 0 OR r.ruling IS NULL AND r.said = 0 AND f.emulator IS NULL)';
 /* The tag for a line of a list: r needs emulator from facts, said and ruling */
 export const tagOf = ({ emulator: e, said, ruling }) => tag(judged({ emulator: e ? e === '?' ? { name: null, certain: false } : { name: e, certain: true } : null }, { said, ruling }).emulator);
-/* Saves what is in a result, to be found */
-export function keep(env, id, r) {
+/* Saves what is in a result, to be found, and looks for a name of its video card */
+export async function keep(env, id, r) {
+  r.card = await cardName(env, r);
   const f = factsOf(r);
-  return env.DB.prepare(`INSERT OR REPLACE INTO facts (id, version, ${COLUMNS.join(', ')}) VALUES (?, ?${', ?'.repeat(COLUMNS.length)})`).bind(id, VERSION, ...COLUMNS.map(k => f[k]));
+  await env.DB.prepare(`INSERT OR REPLACE INTO facts (id, version, ${COLUMNS.join(', ')}) VALUES (?, ?${', ?'.repeat(COLUMNS.length)})`).bind(id, VERSION, ...COLUMNS.map(k => f[k])).run();
 }
-/* Results from before this table existed, or from before a change of factsOf() */
+/* Results from before a change of factsOf(), or whose video card got another name */
 export async function catchUp(env, decode) {
-  const { results } = await env.DB.prepare('SELECT r.id, r.code, r.mhz FROM results r LEFT JOIN facts f ON f.id = r.id WHERE f.id IS NULL OR f.version <> ? LIMIT ?').bind(VERSION, AT_ONCE).all();
+  const { results } = await env.DB.prepare('SELECT r.id, r.code, r.mhz FROM facts f JOIN results r ON r.id = f.id WHERE f.version < ? LIMIT ?').bind(VERSION, AT_ONCE).all();
   for (const { id, code, mhz } of results) {
     let r; try { r = judged(decode(code), { mhz }); } catch { r = null; }
     /* One that can't be read any more still gets a line, or it would be tried each time */
-    await (r ? keep(env, id, r) : env.DB.prepare('INSERT OR REPLACE INTO facts (id, version) VALUES (?, ?)').bind(id, VERSION)).run();
+    await (r ? keep(env, id, r) : env.DB.prepare('INSERT OR REPLACE INTO facts (id, version) VALUES (?, ?)').bind(id, VERSION).run());
   }
 }
 
@@ -122,7 +136,7 @@ export async function search(env, params, decode) {
   const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, r.said, r.ruling, f.* ${from} ORDER BY ${by ? `f.${by} ${ORDERS[view][by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ?`).bind(...values, FOUND).all();
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...values).first();
   const known = {};
-  for (const k of Object.keys(TEXTS)) known[k] = (await env.DB.prepare(`SELECT f.${k} AS v FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.${k} <> '' GROUP BY f.${k} ORDER BY COUNT(*) DESC LIMIT 100`).all()).results.map(x => x.v);
+  for (const k of fieldsOf(view, asked)) known[k] = (await env.DB.prepare(`SELECT f.${k} AS v FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.${k} <> '' GROUP BY f.${k} ORDER BY COUNT(*) DESC LIMIT 100`).all()).results.map(x => x.v);
   return { asked, view, by, checked, emulated, count: n, results: results.map(r => ({ ...r, tag: tagOf(r) })), known };
 }
 

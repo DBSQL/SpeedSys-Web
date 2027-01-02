@@ -467,6 +467,9 @@ group('emulators', async () => {
     const bus = o => factsOf(D.decode(format2(o))).bus, got = [bus({}), bus({ pci: 0, agp: 0, agpGuess: 0 }), bus({ isa: 0, pci: 0, agp: 0, agpGuess: 0 })];
     ok('search: the bus, PCI before ISA', got.join() === 'PCI 33.3 MHz,ISA 8.33 MHz,', got);
     ok('search: a bus clock has three digits', [[33.41, false], [66.67, true], [24.78, false], [133.33, false]].map(([mhz, estimated]) => { const r = D.decode(format2()); r.pciBus = { mhz, estimated }; return factsOf(r).bus; }).join() === 'PCI 33.4 MHz,PCI ~66.7 MHz,PCI 24.8 MHz,PCI 133 MHz');
+    { const fsb = o => { const r = D.decode(format2()); Object.assign(r.cpu, { tscMHz: null, multiplier: null, multiplierAssumed: false }, o); return factsOf(r).fsb; };
+      for (const [what, o, want] of [['K6-2', { name: 'AMD K6-2', mhz: 350, multiplier: 3.5 }, '100'], ['5x86', { name: 'AMD AM5X86', mhz: 133, multiplier: 4 }, '33.3'], ['an assumed multiplier', { name: 'INTEL PENTIUM MMX', mhz: 166, tscMHz: 165.85, multiplier: 2.5, multiplierAssumed: true }, '~66.3'], ['only the TSC', { name: 'AMD Athlon(tm)XP 3200+', mhz: null, tscMHz: 2191.23, multiplier: 11 }, '199'],
+        ['a 386', { name: '80386SX', mhz: 16 }, '16.0'], ['a 486 without a multiplier', { name: 'AMD Am486DX4WB(tm)', mhz: 100 }, ''], ['an Athlon with a wrong clock', { name: 'AMD ATHLON XP', mhz: 1000, multiplier: 14 }, ''], ['no clock', { name: 'AMD ATHLON XP', mhz: null, multiplier: 14 }, '']]) ok('FSB: ' + what, fsb(o) === want, fsb(o)); }
     const way = ({ disk, ...o }, speed = 30000) => { const r = D.decode(format2()); Object.assign(r, { pci: [], pciBus: null, controllers: null, storagePci: null, storage: null, vlbIde: null }, o); Object.assign(r.disk, { bufferedRead: speed }, disk); r.disk.read.average = r.disk.read.max = 1000; return factsOf(r).transfer; };
     const on = { pci: [{ vendor: '8086', device: '7010' }], storagePci: 0 }, drive = { ata: null, modes: '', firmware: '' };
     for (const [what, got, want] of [['no PCI bus', way({}, 2300), 'PIO'], ['VL-bus chip', way({ vlbIde: 'Promise PDC20230C', storage: 'Promise PDC20230C' }), 'PIO'], ['ISA IDE in a board with PCI', way({ pci: on.pci, storage: 'Legacy IDE' }, 2300), 'PIO'], ['VL-bus without the drive\'s data', way({ storage: 'VLB IDE', disk: drive }), 'PIO'],
@@ -480,12 +483,12 @@ group('emulators', async () => {
       const r = D.decode(format2()); Object.assign(r, { pci: two, controllers: null, storagePci: null, disk: null }); ok('controller: no drive tested', factsOf(r).storage === '', factsOf(r).storage); }
     const html = (title, bus) => plain.search({ asked: {}, by: '', known: {}, count: 1, results: [{ id: 'aaaaaaaa', title, bus, chipset: 'C1', cpu_index: null, memory: null, disk_index: null, created: 1, source: 'web', tag: '' }] }), text = async (...x) => { const r = await html(...x); return typeof r === 'string' ? r : r.text(); };
     for (const [title, name, mhz, b] of [['AMD K6-2 350 MHz', 'AMD K6-2', '350', 'PCI 33.4 MHz'], ['AMD Athlon XP 2500+', 'AMD Athlon XP 2500+', '', ''], ['AMD ATHLON 64 X2 DUAL CORE 5600+ 2813 MHz', 'AMD ATHLON 64 X2 5600+', '2813', ''], ['AMD Phenom(tm) 9500 Quad Core 2200 MHz', 'AMD Phenom(tm) 9500', '2200', ''], ['INTEL CORE2 QUAD Q6600 2400 MHz', 'INTEL CORE2 QUAD Q6600', '2400', ''], ['X 3.00GHZ 700 MHz', 'X 3.00GHZ', '700', null]]) {
-      const p = await text(title, b); ok(`search: the clock of ${title}`, p.includes(`>${name}</a></td><td align="right">${mhz}</td><td>C1</td><td>${(b || '').replace(' MHz', '')}</td>`), p); }
-    { const col = async all => { const h = await plain.search({ asked: {}, by: '', known: {}, count: 1, results: all.map(v => ({ id: 'aaaaaaaa', title: 'X', cpu_index: v, memory: null, disk_index: null, created: 1, source: 'web', tag: '' })) }); return [...(typeof h === 'string' ? h : await h.text()).matchAll(/<td align="right"><\/td><td>-<\/td><td><\/td><td align="right">(.*?)<\/td>/g)].map(m => m[1].replace(/&nbsp;/g, '_')).join('|'); };
+      const p = await text(title, b); ok(`search: the clock of ${title}`, p.includes(`>${name}</a></td><td align="right">${mhz}</td><td align="right"></td><td>C1</td><td>${(b || '').replace(' MHz', '')}</td>`), p); }
+    { const col = async all => { const h = await plain.search({ asked: {}, by: '', known: {}, count: 1, results: all.map(v => ({ id: 'aaaaaaaa', title: 'X', cpu_index: v, memory: null, disk_index: null, created: 1, source: 'web', tag: '' })) }); return [...(typeof h === 'string' ? h : await h.text()).matchAll(/<td align="right"><\/td><td align="right"><\/td><td>-<\/td><td><\/td><td align="right">(.*?)<\/td>/g)].map(m => m[1].replace(/&nbsp;/g, '_')).join('|'); };
       const got = [await col([4117.4, 401.59, 149]), await col([5286.77, 99.96, 48.31, 1.61, null]), await col([.123, 20])];
       ok('search: three digits, and nothing after them', got.join(' ; ') === '4,117|402|149 ; 5,287|100|48.3|1.61|- ; 0.123|20.0', got); }
     { const h = await plain.search({ asked: {}, by: '', known: {}, count: 1, results: [{ id: 'aaaaaaaa', title: 'X', chipset: 'VIA KT266/A,KT333, <B>', cpu_index: null, memory: null, disk_index: null, created: 1, source: 'web', tag: '' }] }), p = typeof h === 'string' ? h : await h.text(); ok('search: a chipset can wrap after a comma', p.includes('<td>VIA KT266/A,<wbr>KT333, &#60;B') || p.includes('<td>VIA KT266/A,<wbr>KT333, &lt;B'), p); }
-    ok('search: the columns', t.includes('<th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus MHz</th><th align="right">Processor<br>benchmark</th>'), t);
+    ok('search: the columns', t.includes('<th>Processor</th><th align="right">CPU<br>MHz</th><th align="right">FSB<br>MHz</th><th>Chipset</th><th>Bus MHz</th><th align="right">Processor<br>benchmark</th>'), t);
     { const base = { id: 'aaaaaaaa', title: 'X', cpu_index: 7, memory: 8, disk_index: 9, created: 1, source: 'web', tag: '' }, draw = async (r, more = {}) => { const h = await plain.search({ asked: {}, by: '', known: {}, count: 1, results: [{ ...base, ...r }], ...more }); return typeof h === 'string' ? h : h.text(); };
       const p = await draw({ storage: 'INTEL 82371AB/EB/MB PIIX4/E/M EIDE', disk: 'ABCDEFGHIJKLMNOPQRSTUVWX' });
       ok('search: 24 characters of the storage', p.includes('<td title="INTEL 82371AB/EB/MB PIIX4/E/M EIDE">INTEL 82371AB/EB/MB PIIX</td><td>ABCDEFGHIJKLMNOPQRSTUVWX</td>'), p);
@@ -503,6 +506,11 @@ group('emulators', async () => {
       Object.assign(r, { videoMemory: null, video: null }); const g = factsOf(r); ok('search with VGA: nothing measured', [g.vga_kb, g.vga_vesa, g.vga_13h].every(x => x === null), g); } }
   { const v = (await go('/search?view=vga&sort=vga_13h&cpu=zz')).text, s = (await go('/search?sort=disk_index')).text, m = (await go('/search?view=vga&sort=memory&cpu=zz')).text;
     const de = (await go('/search?view=vga', undefined, '', { 'Accept-Language': 'de-DE,de;q=0.9' })).text; ok('search: the style of the browser', /<td align="right">\d+,\d+<\/td>/.test(de) && !/<td align="right">\d+\.\d{1,2}<\/td>/.test(de), de);
+    { const names = p => [...p.matchAll(/<(?:input type="text"|select) id="(\w+)"/g)].map(m => m[1]).join(), old = (await go('/search?view=vga&drive=fireball')).text, both = (await go('/search?drive=x&video=y&cpu=z')).text;
+      ok('search: the fields of each screen, in the order of the columns', names(t) === 'cpu,chipset,storage,drive,board,sort,q' && names(v) === 'cpu,chipset,video,board,sort,q', names(t) + ' ' + names(v));
+      ok('search: a field of the other screen only if it is used', names(old) === 'cpu,chipset,video,board,drive,sort,q' && old.includes('value="fireball"'), names(old));
+      ok('search: the other screen gets only what it has', /<a href="\/search\?view=vga&#38;cpu=z&#38;video=y">|<a href="\/search\?view=vga&amp;cpu=z&amp;video=y">/.test(both), both.slice(1000, 2000));
+      const c = (await go('/charts?what=video&by=cpu_index&emulated=1')).text; ok('charts: video cards open the search with VGA', !/href="\/search\?video=/.test(c)); }
     ok('search: two screens', t.includes('<b>Search with Storage</b>') && t.includes('<a href="/search?view=vga">Search with VGA</a>') && v.includes('<b>Search with VGA</b>') && v.includes('name="view" value="vga"') && v.includes('selected>Mode 13h, fastest first<') && !v.includes('>Storage benchmark, fastest'), v);
     ok('search: the other screen keeps the search', v.includes('<a href="/search?cpu=zz">Search with Storage</a>') && m.includes('<a href="/search?cpu=zz&#38;sort=memory">') || m.includes('<a href="/search?cpu=zz&amp;sort=memory">'), m);
     ok('search: an order of the other screen is left out', s.includes('<a href="/search?view=vga">Search with VGA</a>') && (await go('/search?sort=vga_13h')).status === 200 && (await go('/search?view=vga&sort=disk_index')).status === 200);
@@ -637,7 +645,7 @@ group('links to The Retro Web', async () => {
 group('similar ones', async () => {
   const { factsOf, compare, keep } = await import('../src/search.js'), { decode } = (await import('../../web/speedsys-code.js')).default, env = environment(':memory:', 'x'), f = (name, cpuid, mhz) => { const r = decode(machine({})); Object.assign(r.cpu, { name, cpuid, mhz }); return factsOf(r); };
   for (const [name, id, want] of [['AMD AM5X86', '04E4', 4], ['CYRIX CX486DLC', null, 4], ['INTEL 386DX', null, 3], ['INTEL PENTIUM', '052C', 5], ['AMD K6-2', '058C', 5], ['CYRIX M II', '0601', 5], ['INTEL PENTIUM II', '0651', 6], ['AMD ATHLON XP', '06A0', 6], ['INTEL PENTIUM 4', '0F29', 15], ['INTEL PENTIUM III', null, 6], ['WHO KNOWS', null, null], [null, null, null]]) ok(`class: ${name} ${id}`, f(name, id, 100).cpu_class === want, f(name, id, 100).cpu_class);
-  const add = async (id, change) => { const r = decode(machine({})); change(r); await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, 1, ?, ?, ?)').bind(id, id, 'web', '', '').run(); await keep(env, id, r).run(); };
+  const add = async (id, change) => { const r = decode(machine({})); change(r); await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, 1, ?, ?, ?)').bind(id, id, 'web', '', '').run(); await keep(env, id, r); };
   const cpu = (name, mhz, benchmark) => r => { Object.assign(r.cpu, { name, mhz, benchmark }); }, disk = (sizeMB, randomAccessMs, average) => r => { r.disk.sizeMB = sizeMB; r.disk.randomAccessMs = randomAccessMs; r.disk.read.average = average; };
   await add('a1', r => { cpu('INTEL 486DX2', 66, 25)(r); disk(500, 20, 2000)(r); }); await add('a2', r => { cpu('AMD AM5X86', 133, 48)(r); disk(16000, .5, 9000)(r); }); await add('a3', r => { cpu('INTEL PENTIUM', 100, 80)(r); disk(4000, .8, 4000)(r); }); await add('a4', r => { cpu('INTEL 486SX', 25, 10)(r); disk(160000, 14, 50000)(r); });
   const of = async change => { const r = decode(machine({})); change(r); const { all } = await compare(env, 'own', r, decode); return name => { const x = all.find(y => y.name === name); return [x.values.join(), x.like]; }; };
@@ -673,7 +681,7 @@ group('deleting, and a corrected clock', async () => {
 }),
 group('the newest 100', async () => {
   const { keep } = await import('../src/search.js'), { decode } = (await import('../../web/speedsys-code.js')).default, env = environment(':memory:', 'x');
-  const add = async i => { const id = 'n' + String(i).padStart(7, '0'), r = decode(machine({})); r.cpu.benchmark = 1000 - i; r.disk.randomAccessMs = i; await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, ?, ?, ?, ?)').bind(id, id, i, 'web', 'X', '').run(); await keep(env, id, r).run(); };
+  const add = async i => { const id = 'n' + String(i).padStart(7, '0'), r = decode(machine({})); r.cpu.benchmark = 1000 - i; r.disk.randomAccessMs = i; await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, ?, ?, ?, ?)').bind(id, id, i, 'web', 'X', '').run(); await keep(env, id, r); };
   const get = async q => { const t = await (await worker.fetch(new Request('https://dbcc.net/search' + q, { headers: { 'CF-Connecting-IP': '10.3.0.1' } }), env)).text(), ids = t.match(/\/r\/n\d{7}/g).map(x => +x.slice(4)); return [ids.length, ids[0], ids.at(-1), (t.match(/The 100 \w+ of \d+ results|\d+ results/) || [])[0], /page=|>Next/.test(t)].join(); };
   for (let i = 1; i <= 100; i++) await add(i);
   ok('100 are all shown', await get('') === '100,100,1,100 results,false', await get('')); for (let i = 101; i <= 103; i++) await add(i);
@@ -681,10 +689,10 @@ group('the newest 100', async () => {
 }),
 group('an older database', async () => {
   /* What the live one goes through: the tables as they were, then src/emulator.sql, src/similar.sql, src/bus.sql, src/clock.sql and src/vga.sql */
-  const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(':memory:'), now = readFileSync(at('../src/schema.sql'), 'utf8'), old = now.replace(/^  (said|mhz|ruling|emulator|cpu_class|cpu_mhz|disk_flash|disk_mb|bus|transfer|vga_\w+) .*\n/gm, '').replace(/,( *--.*\n\);)/, '$1');
+  const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(':memory:'), now = readFileSync(at('../src/schema.sql'), 'utf8'), old = now.replace(/^  (said|mhz|ruling|emulator|cpu_class|cpu_mhz|disk_flash|disk_mb|bus|transfer|vga_\w+|video_id|fsb) .*\n/gm, '').replace(/^CREATE INDEX .*\((version|video_id|part|expires|created)\);\n/gm, l => / results /.test(l) ? l : '').replace(/^CREATE TABLE IF NOT EXISTS pci_names[^;]*;\n/m, '').replace(/,( *--.*\n\);)/, '$1');
   const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(x => x.name).sort().join();
-  db.exec(old); const before = columns('results'); for (const f of ['emulator', 'similar', 'bus', 'clock', 'vga']) db.exec(readFileSync(at(`../src/${f}.sql`), 'utf8')); const got = columns('results') + columns('facts');
-  db.exec('DROP TABLE results; DROP TABLE facts'); db.exec(now);
+  db.exec(old); const before = columns('results'); for (const f of ['emulator', 'similar', 'bus', 'clock', 'vga', 'pci-names', 'fsb']) db.exec(readFileSync(at(`../src/${f}.sql`), 'utf8')); const got = columns('results') + columns('facts');
+  { const all = () => JSON.stringify(db.prepare("SELECT name FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all()), changed = all(), p = columns('pci_names'); db.exec('DROP TABLE results; DROP TABLE facts; DROP TABLE pci_names'); db.exec(now); ok('the same tables and indexes after the change', changed === all() && p && p === columns('pci_names'), changed + all()); }
   const links = columns('links'); db.exec('DROP TABLE links'); db.exec(readFileSync(at('../src/links.sql'), 'utf8')); ok('the same table for links', links && links === columns('links'), links);
   ok('the same columns after the change', got === columns('results') + columns('facts') && before !== columns('results'), got);
 }),
@@ -967,12 +975,39 @@ group('limit', async ({ dos }) => {
     ok(`picture ${n}: saved`, res.status === 200 && one.source === 'picture' && one.code === p.t && /picture/.test(page) && !/NaN|undefined|null/.test(page) && png.status === 200, JSON.stringify(a) + page.slice(0, 300)); await png.arrayBuffer();
   }
   { const f = new FormData(); f.append('report', new Blob([file('drive480')]), 'A.PCX'); const res = await go('/show', { method: 'POST', body: f, headers }); ok('picture: the simple form says why not', res.status === 400 && /newer browser/.test(await res.text()), res.status); }
-  ok('picture: in the lists', /Picture, not verified|not verified/.test(await (await go('/search?q=pentium')).text()));
+  { const list = await (await go('/search?q=pentium')).text(); ok('picture: in the search, without a tag', /\/r\/\w{8}/.test(list) && !/not verified/i.test(list)); }
+}
+/* Video cards that only have PCI numbers */
+{ const { keep } = await import('../src/search.js'), { listed } = await import('../src/names.js'), { cardId, videoCard } = await import('../public/text.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js'), { format2 } = await import('./encode.mjs');
+  const env = environment(':memory:', 'x', {}), auth = { Authorization: 'Basic ' + btoa('x:x'), Origin: 'https://dbcc.net' }, go = (p, o = {}) => worker.fetch(new Request('https://dbcc.net' + p, { redirect: 'manual', ...o }), env), text = async (p, o) => (await go(p, o)).text();
+  const line = id => env.DB.prepare('SELECT * FROM pci_names WHERE id = ?').bind(id).first();
+  ok('names: from the list', listed('10DE:00FE') === 'NVIDIA Quadro FX 1300' && listed('1002:4A49') === 'ATI Radeon X800 PRO/GTO AGP' && listed('8086:2E22') === 'Intel 4 Series Chipset Integrated Graphics Controller' && listed('1A03:2000') === 'ASPEED Graphics Family' && listed('FFFF:0001') === null && listed('constructor:name') === null);
+  const id = o => cardId({ pci: [], ...o }); ok('names: which cards have only numbers', id({ videoPci: 0, pci: [{ vendor: '10DE', device: '00FE' }] }) === '10DE:00FE' && id({ videoPci: 0, pci: [{ vendor: '1013', device: '00B8' }] }) === '' && id({ videoCard: 'PCI abcd:1234' }) === 'ABCD:1234' && id({ videoCard: 'ATI Radeon' }) === '' && id({}) === '', id({ videoPci: 0, pci: [{ vendor: '1013', device: '00B8' }] }));
+  /* One that arrives the way everybody sends it */
+  const base = codes['e_86box.txt'];
+  const add = async (key, vendor, device) => { const r = decode(format2()); r.videoPci = 0; r.pci = [{ ...r.pci[0], vendor, device }]; await keep(env, key, r); await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive) VALUES (?, ?, 1, ?, ?, ?)').bind(key, base, 'web', 'X', '').run(); return r; };
+  const r = await add('cardaaaa', '10DE', '00FE'); await add('cardbbbb', 'FFFF', '0001');
+  ok('names: a new number gets a line', (await line('10DE:00FE')).name === 'NVIDIA Quadro FX 1300' && (await line('10DE:00FE')).source === 'list' && (await line('FFFF:0001')).name === null, [await line('10DE:00FE'), await line('FFFF:0001')]);
+  ok('names: shown', videoCard(r) === 'NVIDIA Quadro FX 1300' && (await import('../public/text.js')).report(r).includes('NVIDIA Quadro FX 1300'));
+  const list = await text('/search?view=vga'); ok('names: in the search', list.includes('<td>NVIDIA QUADRO FX 1300</td>') && list.includes('<td>PCI FFFF:0001</td>'), list);
+  ok('names: found by name and by number', (await Promise.all(['video=quadro', 'q=quadro+1300', 'q=10de:00fe'].map(q => text('/search?' + q)))).every(p => p.includes('cardaaaa') && !p.includes('cardbbbb')));
+  ok('names: sent with the result', (await (await go('/api/results/cardaaaa')).json()).card === 'NVIDIA Quadro FX 1300' && (await (await go('/api/results/cardbbbb')).json()).card === null);
+  /* The admin page */
+  const page = await text('/admin', { headers: auth }); ok('names: on the admin page, first those without one', page.indexOf('FFFF:0001') > 0 && page.indexOf('FFFF:0001') < page.indexOf('<td>10DE:00FE') && page.includes('no name found'), page);
+  const set = (id, name) => go('/admin', { method: 'POST', headers: auth, body: new URLSearchParams({ do: 'card', id, name }) });
+  ok('names: only with the password', (await go('/admin', { method: 'POST', headers: { Origin: 'https://dbcc.net' }, body: new URLSearchParams({ do: 'card', id: 'FFFF:0001', name: 'X' }) })).status === 401);
+  ok('names: typed', (await set('10DE:00FE', '  My   <b>card ')).status === 303 && (await line('10DE:00FE')).name === 'My <b>card' && (await line('10DE:00FE')).source === 'admin');
+  ok('names: its results are read again', (await env.DB.prepare('SELECT id FROM facts WHERE version = 0').all()).results.map(x => x.id).join() === 'cardaaaa');
+  await add('cardcccc', '10DE', '00FE'); ok('names: a typed one stays', (await line('10DE:00FE')).name === 'My <b>card' && (await text('/admin', { headers: auth })).includes('My &#60;b&#62;card'));
+  await set('10DE:00FE', ''); ok('names: an empty one brings back the list', (await line('10DE:00FE')).name === 'NVIDIA Quadro FX 1300');
+  await set('0000:0000', 'X'); ok('names: no lines for other numbers', await line('0000:0000') === null);
+  const plan = async sql => (await env.DB.prepare('EXPLAIN QUERY PLAN ' + sql).all()).results.map(x => x.detail).join();
+  ok('names: with indexes', /SEARCH facts USING (COVERING )?INDEX facts_video_id/.test(await plan("UPDATE facts SET version = 0 WHERE video_id = 'x'")) && !/SCAN/.test(await plan('SELECT r.id FROM facts f JOIN results r ON r.id = f.id WHERE f.version < 8 LIMIT 40')) && !/SCAN/.test(await plan("SELECT name FROM pci_names WHERE id = 'x'")));
 }
 /* Results from before there was a search are found too */
 { const env = environment(':memory:', 'x', {}), go = p => worker.fetch(new Request('https://dbcc.net' + p), env).then(r => r.text()); const codesIn = Object.values(codes);
   for (const c of codesIn) await worker.fetch(new Request('https://dbcc.net/api/results', { method: 'POST', body: c, headers: { Origin: 'https://dbcc.net' } }), env);
-  await env.DB.prepare('DELETE FROM facts').run(); await env.DB.prepare("INSERT INTO results (id, code, created, source, cpu, drive) VALUES ('damaged0', 'ABC', 1, 'web', 'X', 'Y')").run();
+  await env.DB.prepare('UPDATE facts SET version = 0, words = NULL').run(); await env.DB.prepare("INSERT INTO results (id, code, created, source, cpu, drive) VALUES ('damaged0', 'ABC', 1, 'web', 'X', 'Y')").run(); await env.DB.prepare("INSERT INTO facts (id, version) VALUES ('damaged0', 0)").run();
   const t = await go('/search'); ok('older results are found', codesIn.length + 1 === new Set(t.match(/\/r\/\w{8}/g)).size, t.length); await go('/search?q=pentium');
 }
 console.log(failed ? `${failed} of ${done} FAILED` : `all ${done} passed`);

@@ -63,12 +63,16 @@ export function site(data, ADMIN_PASSWORD, more = LOCAL) {
 export function environment(data, ADMIN_PASSWORD, more) {
   if (data !== ':memory:') mkdirSync(dirname(data), { recursive: true });
   const db = new DatabaseSync(data);
+  /* The indexes in schema.sql need this column */
+  const has = db.prepare('PRAGMA table_info(facts)').all(); if (has.length && !has.some(c => c.name === 'video_id')) db.exec('ALTER TABLE facts ADD COLUMN video_id TEXT');
   db.exec(readFileSync(at('src/schema.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'said')) db.exec(readFileSync(at('src/emulator.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'cpu_class')) db.exec(readFileSync(at('src/similar.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'mhz')) db.exec(readFileSync(at('src/clock.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'transfer')) db.exec(readFileSync(at('src/bus.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'vga_kb')) db.exec(readFileSync(at('src/vga.sql'), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'fsb')) db.exec(readFileSync(at('src/fsb.sql'), 'utf8'));
+  db.exec('INSERT OR IGNORE INTO facts (id, version) SELECT id, 0 FROM results');
   return { DB: database(db), ASSETS, SAVE_LIMIT: limiter(20), ADMIN_LIMIT: limiter(60), LOGIN_LIMIT: limiter(10), ADMIN_PASSWORD, ...more };
 }
 async function answer(req, res, env) {

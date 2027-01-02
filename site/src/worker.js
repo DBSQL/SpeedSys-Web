@@ -112,7 +112,7 @@ async function route(request, env, url) {
     if (code) return plain.unsaved(code, decoded(code));
   }
   const one = /^\/api\/results\/([0-9a-z]{8})$/.exec(path);
-  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, decoded(a.code), a.mine, decoded) }); }
+  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, judged(decoded(a.code), a), a.mine, decoded) }); }
   if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length + 1 }); }
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
@@ -289,7 +289,7 @@ function decoded(code) {
 }
 
 async function byId(env, id, me = null) {
-  const r = await env.DB.prepare('SELECT id, code, created, source, name, claim IS NOT NULL AND name IS NULL AS waiting, owner, said, ruling, mhz FROM results WHERE id = ? AND hidden = 0').bind(id).first();
+  const r = await env.DB.prepare('SELECT r.id, r.code, r.created, r.source, r.name, r.claim IS NOT NULL AND r.name IS NULL AS waiting, r.owner, r.said, r.ruling, r.mhz, p.name AS card FROM results r LEFT JOIN facts f ON f.id = r.id LEFT JOIN pci_names p ON p.id = f.video_id WHERE r.id = ? AND r.hidden = 0').bind(id).first();
   if (!r) throw new Refused(404, 'There is no such result, or it was removed.');
   const { owner, ...a } = r;
   return { ...a, waiting: !!r.waiting, said: !!r.said, owned: !!owner, mine: !!me && owner === me.id };
@@ -309,23 +309,24 @@ async function save(request, env, text, source, me = null, said = false) {
   const code = sent(text), r = decoded(code);
   if (r.unverified) source = r.picture ? 'picture' : 'report';
 
-  const id = await idOf(code), old = await env.DB.prepare('SELECT code, name, claim, owner, hidden, said, ruling, mhz FROM results WHERE id = ?').bind(id).first();
+  const id = await idOf(code), old = await env.DB.prepare('SELECT r.code, r.name, r.claim, r.owner, r.hidden, r.said, r.ruling, r.mhz, p.name AS card FROM results r LEFT JOIN facts f ON f.id = r.id LEFT JOIN pci_names p ON p.id = f.video_id WHERE r.id = ?').bind(id).first();
   if (old) {
     if (old.code !== code) throw new Refused(409, 'This result can not be saved.');
     /* Only its owner can still say that it was an emulator, not anybody who has the code */
     const mine = !!me && old.owner === me.id && !old.hidden, now = !!old.said || said && mine;
     await env.DB.prepare('UPDATE results SET sends = sends + 1, said = ? WHERE id = ?').bind(now ? 1 : 0, id).run();
-    return { id, isNew: false, mine, said: !old.hidden && now, ruling: old.hidden ? null : old.ruling, mhz: old.hidden ? null : old.mhz, name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
+    return { id, isNew: false, mine, said: !old.hidden && now, ruling: old.hidden ? null : old.ruling, mhz: old.hidden ? null : old.mhz, card: old.card, name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
   }
   const now = Date.now();
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE created > ?').bind(now - 864e5).first();
   if (n >= MAX_NEW_A_DAY) throw new Refused(503, 'Too many new results today. Try again tomorrow.');
+  /* First, as results without a line in facts would not be found */
+  await keep(env, id, r);
   await env.DB.prepare('INSERT INTO results (id, code, created, source, cpu, drive, ip, browser, owner, name, name_key, said) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET sends = sends + 1')
     .bind(id, code, now, source, r.cpu.name + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''), r.disk ? r.disk.model : '',
       request.headers.get('CF-Connecting-IP') || '', (request.headers.get('User-Agent') || '').slice(0, 300),
       me && me.name ? me.id : null, me ? me.name : null, me ? me.name_key : null, said ? 1 : 0).run();
-  await keep(env, id, r).run();
-  return { id, isNew: true, name: me ? me.name : null, waiting: false, owned: !!(me && me.name), mine: !!(me && me.name), said, ruling: null };
+  return { id, isNew: true, name: me ? me.name : null, waiting: false, owned: !!(me && me.name), mine: !!(me && me.name), said, ruling: null, card: r.card };
 }
 
 /* The first name stays, or else anybody could take over a result. Only the admin page removes one.

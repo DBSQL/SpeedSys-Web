@@ -92,8 +92,12 @@ export function storage(r) {
     return { label: x.port ? `${x.port} ${x.kind}` : `${x.kind} ${x.bios}`, extra: x.kind === 'ATAdevice', size: x.tested && d ? d.sizeMB ? mb(d.sizeMB) : 'found' : size, text: x.tested && d ? d.model || '' : rest || '' };
   }) })));
 }
-/* The video card: a report says it, a code has its place in the PCI list or what its BIOS says */
-export function videoCard(r) {
+/* The video card: a report says it, a code has its place in the PCI list or what its BIOS says. r.card is the site's name
+ * for one that only has numbers */
+export const videoCard = r => r.card && cardId(r) ? r.card : cardOf(r);
+/* The PCI numbers of a video card without a name here, such as 10DE:00FE, or '' */
+export const cardId = r => (/^[^:]*\b([0-9A-F]{4}:[0-9A-F]{4})$/i.exec(cardOf(r)) || ['', ''])[1].toUpperCase();
+function cardOf(r) {
   const p = Number.isInteger(r.videoPci) ? r.pci[r.videoPci] : null, key = p && p.vendor + p.device;
   return p ? Object.hasOwn(CARDS, key) ? CARDS[key] : byId(p) : r.videoCard || r.videoName || '';
 }

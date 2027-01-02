@@ -15,9 +15,10 @@ export const WAITING = 'The sender gave a name. It is not public until they log 
 export const ASK_OLD = 'Is it yours? Type the name you gave then.';
 export const UNCHECKED = 'This name belongs to no login, so anybody can use it.';
 export const OWNED = 'This name belongs to a login. Only its owner can use it.';
-export const savedOn = a => `Saved ${new Date(a.created).toLocaleDateString('en-US', { dateStyle: 'long' })}${a.source === 'dos' ? ', sent from DOS' : a.source === 'report' ? ', from a text report' : a.source === 'picture' ? ', from a picture' : ''}`;
+/* YYYY-MM-DD */
+export const day = t => { const d = new Date(t), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+export const savedOn = a => `Saved ${day(a.created)}${a.source === 'dos' ? ', sent from DOS' : a.source === 'report' ? ', from a text report' : a.source === 'picture' ? ', from a picture' : ''}`;
 export const sentWith = r => r.source === 'dos' ? 'W' : r.source === 'report' ? 'Report, not verified' : r.source === 'picture' ? 'Picture, not verified' : 'Submit';
-export const day = t => new Date(t).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
 export function views(kit) {
   const { el, card, lineChart } = kit;

@@ -456,6 +456,10 @@ group('emulators', async () => {
 
   /* averages */
   let t = (await go('/charts?what=cpu&by=cpu_index')).text; ok('charts: left out', />40<\/td>/.test(t) && !/PENTIUM|AM5X86|>45</.test(t) && t.includes('Include them'), t);
+  t = (await go('/search')).text; ok('search: no fields for verified or emulated ones', !/name="(checked|emulated)"/.test(t) && !t.includes('without emulated'), t);
+  ok('dates are YYYY-MM-DD', /<td>20\d\d-[01]\d-[0-3]\d/.test(t) && /Saved 20\d\d-[01]\d-[0-3]\d/.test((await go('/r/' + real.id)).text), t);
+  ok('search: linear read only when sorted by it', !t.includes('<th>Linear read') && (await go('/search?sort=disk_read')).text.includes('<th>Linear read'), t);
+  ok('search: says what a chart left out', (await go('/search?emulated=no')).text.includes('1 result, without emulated ones'));
   t = (await go('/charts?what=cpu&by=cpu_index&emulated=1')).text; ok('charts: included', />45<\/td>/.test(t) && t.includes('Leave them out'), t);
   const n = async (q, code) => (await go('/api/compare' + q, code)).all?.[0].n;
   ok('compare', await n('', machine({ index: 1 })) === 1 && await n('?emulated=1', machine({ index: 1 })) === 4 && await n('', codes['e_86box.txt']) === 1 && await n('', machine({ index: 40 })) === 0);

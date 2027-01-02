@@ -9,7 +9,7 @@
  *   GET  /r/ID.png          its picture for message boards; /r/ID-small.png is a banner. See picture.js
  *   GET  /u/NAME            everything sent under a name; ?page=1 for older ones
  *   GET  /find?name=        to /u/NAME
- *   GET  /search?q=&cpu=&chipset=&storage=&drive=&board=&video=&sort=&checked=1    the newest 100, see search.js
+ *   GET  /search?q=&cpu=&chipset=&storage=&drive=&board=&video=&sort=&checked=1    the newest 100, see search.js; checked= and emulated= have no field on the page
  *   GET  /charts?what=&by=  averages for each processor, drive and so on
  *                           all three: emulated= for emulated ones, search takes no or only, the others 1 to include them
  *   POST /show, /save, /name    the forms, with code=, code=, id= and name=. /show also takes a file, report=

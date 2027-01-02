@@ -522,13 +522,13 @@ group('links to The Retro Web', async () => {
   const set = (id, part, link, who = ann, more = {}) => go(`/api/results/${id}/link`, form({ part, ...(link && { link }), ...more }), who), of = async (id, who) => Object.fromEntries((await go('/api/results/' + id, undefined, who)).parts.map(p => [p.part, p]));
   /* made for this: its board is not known, its chipset is */
   const save = async (index, who, chipset = 'SIS 85C471') => (await go('/api/results', machine({ index, chipset, board: '' }), who)).id, one = await save(1, ann), two = await save(2, bob), three = await save(3, bob), other = await save(4, bob, 'UMC 8881'), free = await save(5);
-  let p = await of(one, ann); ok('the owner sees all four, others none', Object.keys(p).join() === 'board,chipset,storage,video' && p.chipset.text === 'SIS 85C471' && Object.keys(await of(one)).length === 0 && Object.keys(await of(one, bob)).length === 0, JSON.stringify(p));
+  let p = await of(one, ann); ok('the owner sees all five, others none', Object.keys(p).join() === 'board,chipset,storage,drive,video' && p.chipset.text === 'SIS 85C471' && Object.keys(await of(one)).length === 0 && Object.keys(await of(one, bob)).length === 0, JSON.stringify(p));
   ok('a board without a name is searched by its chipset', p.board.text === '' && p.board.find === 'SIS 85C471 TEST', JSON.stringify(p.board));
   ok('only the owner', (await set(one, 'board', A, '')).status === 401 && (await set(one, 'board', A, bob)).status === 403 && (await set(free, 'board', A, bob)).status === 403 && (await go('/link', form({ id: one, part: 'board', link: A }), bob)).status === 403);
   ok('not from another site', (await go(`/api/results/${one}/link`, form({ part: 'board', link: A }), ann, { Origin: 'https://example.org' })).status === 403 && (await go('/link', form({ id: one, part: 'board', link: A }), ann, { Origin: 'https://example.org' })).status === 403);
   ok('not over plain HTTP', (await go(`/api/results/${one}/link`, form({ part: 'board', link: A }), ann, {}, 'http://dbcc.net')).status >= 400);
   ok('wrong ones', (await set(one, 'board', 'https://example.org/motherboards/1')).status === 400 && (await set(one, 'board')).status === 400 && (await set(one, 'x', A)).status === 400 && (await set(one, 'constructor', A)).status === 400 && Object.keys(await of(one)).length === 0);
-  const r = await set(one, 'board', A + '?x=1'); ok('set', r.status === 200 && r.parts.length === 4 && r.parts[0].path === '/motherboards/s/asus-vl-i486sv2gx4', r.text); await set(one, 'chipset', C);
+  const r = await set(one, 'board', A + '?x=1'); ok('set', r.status === 200 && r.parts.length === 5 && r.parts[0].path === '/motherboards/s/asus-vl-i486sv2gx4', r.text); await set(one, 'chipset', C);
   p = await of(one); ok('now everybody sees them', p.board.path === '/motherboards/s/asus-vl-i486sv2gx4' && p.chipset.path === '/chipsets/55' && !p.storage && !('offers' in p.board), JSON.stringify(p));
   let t = (await go('/r/' + one)).text; ok('on the simple page', t.includes(`<a href="${A}">ASUS VL I486SV2GX4</a>`) && t.includes(`<a href="${C}">chipset 55 on The Retro Web</a>`) && !t.includes('action="/link"') && !(await go('/r/' + two)).text.includes('The Retro Web'), t.slice(900, 3500));
   ok('the code stays as it is', (await go('/api/results/' + one)).code === machine({ index: 1, chipset: 'SIS 85C471', board: '' }));
@@ -540,10 +540,14 @@ group('links to The Retro Web', async () => {
 
   const ids = async q => [...new Set((await go('/search?' + q)).text.match(/\/r\/\w{8}/g) || [])].map(x => x.slice(3)).sort().join();
   ok('search by the name in a link', await ids('q=i486sv2gx4') === one && await ids('board=ASUS+VL/I486SV2GX4') === one && await ids('video=i486sv2gx4') === '' && await ids('board=i486sv2gx4&q=nothing') === '' && (await ids('chipset=85c471')).split(',').length === 4, await ids('q=i486sv2gx4'));
+  const d1 = await save(21, bob, 'D'), d2 = await save(22, bob, 'D'), DRIVE = 'https://theretroweb.com/harddrives/s/quantum-fireball-ex6-4a';
+  ok('a drive', (await set(d1, 'drive', DRIVE, bob)).status === 200 && (await of(d1)).drive.path === '/harddrives/s/quantum-fireball-ex6-4a' && JSON.stringify((await of(d2, bob)).drive.offers) === '[{"path":"/harddrives/s/quantum-fireball-ex6-4a","why":""}]' && await ids('drive=ex6.4a') === d1 && await ids('storage=ex6.4a') === '' && await ids(new URLSearchParams({ q: DRIVE }).toString()) === d1, JSON.stringify(await of(d2, bob)));
+  ok('a drive: only as one', (await set(d1, 'storage', DRIVE, bob)).status === 400 && (await set(d1, 'drive', C, bob)).status === 400 && (await set(d1, 'drive', '', bob, { do: 'integrated' })).status === 400 && textFor('/harddrives/12') === 'drive 12 on The Retro Web');
+  for (const id of [d1, d2]) { await env.DB.prepare('DELETE FROM links WHERE id = ?').bind(id).run(); await env.DB.prepare('UPDATE results SET hidden = 1 WHERE id = ?').bind(id).run(); }
   /* on the mainboard, without a page */
   const [v1, v2, v3] = [await save(11, bob, 'V'), await save(12, bob, 'V'), await save(13, bob, 'V')], on = { do: 'integrated' };
   await env.DB.prepare("UPDATE facts SET video = 'ATI RAGE128' WHERE id = ?").bind(v1).run();
-  ok('integrated: only storage and video', (await set(v1, 'board', '', bob, on)).status === 400 && (await set(v1, 'chipset', '', bob, on)).status === 400 && (await set(v1, 'video', '', ann, on)).status === 403 && (await set(v1, 'video', '', bob, on)).parts[3].path === '/integrated');
+  ok('integrated: only storage and video', (await set(v1, 'board', '', bob, on)).status === 400 && (await set(v1, 'chipset', '', bob, on)).status === 400 && (await set(v1, 'video', '', ann, on)).status === 403 && (await set(v1, 'video', '', bob, on)).parts[4].path === '/integrated');
   t = (await go('/r/' + v1)).text; ok('integrated: shown without a link', t.includes('Integrated on the mainboard') && !/href="[^"]*integrated/i.test(t) && Object.keys(await of(v1)).join() === 'video', t.slice(900, 3500));
   ok('integrated: found', await ids('q=integrated') === v1 && await ids('video=integrated') === v1 && await ids('storage=integrated') === '');
   t = (await go('/r/' + v2, undefined, bob)).text; ok('integrated: a button for two parts', t.split('value="Integrated"').length === 3);

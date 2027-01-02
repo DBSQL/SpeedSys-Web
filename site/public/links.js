@@ -5,6 +5,7 @@ export const PARTS = {
   board: { name: 'Mainboard', kinds: ['motherboards'] },
   chipset: { name: 'Chipset', kinds: ['chipsets', 'chips'] },
   storage: { name: 'Storage Controller', kinds: ['expansioncards', 'chips', 'chipsets'], onBoard: true },
+  drive: { name: 'Storage', kinds: ['harddrives'] },
   video: { name: 'Video card', kinds: ['expansioncards', 'chips'], onBoard: true },
 };
 /* In place of a path, for a part that is on the mainboard and has no page of its own */
@@ -31,7 +32,7 @@ export const address = path => SITE + path;
 export const WITH = 'Results with it', withIt = path => `/search?q=${encodeURIComponent(address(path))}`;
 /* The name in the address, or '' if there is only a number */
 export const nameOf = path => { if (path === INTEGRATED) return 'INTEGRATED'; const m = /\/s\/(.+)$/.exec(path); return m ? m[1].replace(/[-_]+/g, ' ').trim().toUpperCase() : ''; };
-const ONE = { motherboards: 'mainboard', chipsets: 'chipset', chips: 'chip', expansioncards: 'card' };
+const ONE = { motherboards: 'mainboard', chipsets: 'chipset', chips: 'chip', expansioncards: 'card', harddrives: 'drive' };
 export const textFor = path => path === INTEGRATED ? 'Integrated on the mainboard' : nameOf(path) || `${ONE[path.split('/')[1]] || 'page'} ${path.split('/').pop()} on The Retro Web`;
 
 /* How much two names have in common, from 0. It needs a model: a word with digits that is the same, or nearly the

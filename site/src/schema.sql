@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS facts (
 -- Links from the parts of a result to The Retro Web, set by its owner; see src/links.js
 CREATE TABLE IF NOT EXISTS links (
   id      TEXT NOT NULL,              -- results.id
-  part    TEXT NOT NULL,              -- board, chipset, storage or video
+  part    TEXT NOT NULL,              -- board, chipset, storage, drive or video
   path    TEXT NOT NULL,              -- after https://theretroweb.com; /integrated for one on the mainboard; '' if the owner said no to a suggestion
   name    TEXT NOT NULL,              -- the name in the path in capitals, to search for it, or ''
   created INTEGER NOT NULL,

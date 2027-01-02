@@ -78,7 +78,7 @@ are found, but not compared with. A code says which PCI device the boot drive is
 
 ## Links to The Retro Web
 
-The owner of a result, who has to be logged in, can link its mainboard, chipset, storage controller and video card to
+The owner of a result, who has to be logged in, can link its mainboard, chipset, storage controller, drive and video card to
 their pages on theretroweb.com. "Find it" opens a web search for the part, as that site's own search can't be filled in
 from outside. Links that other results have for a part of the same or a similar name are offered, at most three, with the reason
 (`alike()` in `public/links.js`); a mainboard without a name gets those of the same chipset and BIOS date.

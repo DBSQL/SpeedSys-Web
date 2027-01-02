@@ -156,7 +156,7 @@ group('old browsers', async ({ PORT, site, adm }) => {
   ok('start page with the program', r.text.includes('<a href="/SPEEDSYS.EXE"><b>Download SPEEDSYS ') && r.text.includes('github.com/RetroStorage/speedsys'), r.text);
   { const { PROGRAM } = await import('../public/download.js'), got = await fetch(site + PROGRAM.file), exe = Buffer.from(await got.arrayBuffer());
     ok('the program', got.status === 200 && exe.equals(readFileSync(new URL('../public/SPEEDSYS.EXE', import.meta.url))) && exe.toString('latin1', 0, 2) === 'MZ' && /attachment/.test(got.headers.get('content-disposition')) && got.headers.get('content-type') === 'application/octet-stream', [got.status, ...got.headers]);
-    ok('the program is what the page says', exe.includes(`Ver ${PROGRAM.version}`) && Math.floor(exe.length / 1000) === PROGRAM.kb, [exe.length, PROGRAM]); }
+    ok('the program is what the page says', exe.includes(`Ver ${PROGRAM.version}`) && Math.round(exe.length / 1000) === PROGRAM.kb, [exe.length, PROGRAM]); }
   const broken = c.replace(/(.{60})/g, '$1\r\n');   /* pasted with line breaks */
   r = await old('POST', '/show', { code: 'https://dbcc.net/#' + broken });
   ok('show', r.status === 200 && r.text.includes('INTEL PENTIUM 120 MHz') && r.text.includes('(assumed)') && r.text.includes('512 KB') && r.text.includes('Submit'), r.text.slice(0, 300));

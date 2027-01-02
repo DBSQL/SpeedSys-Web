@@ -59,9 +59,10 @@ CREATE TABLE IF NOT EXISTS facts (
   bus TEXT,                           -- the clock of PCI, else of ISA, to show it: 'PCI 33.3 MHz'; '' if not known
   fsb TEXT,                           -- MHz of the front side bus, worked out: '66.4', or '~66.4' from an assumed multiplier; '' if not known
   transfer TEXT,                      -- how an IDE drive was probably read: 'PIO', 'UDMA 4' ...; '' if not known
-  vga_kb REAL,                        -- the size of the video memory, then the speeds of writing to it in KB/s
+  vga_kb REAL,                        -- the size of the video memory, rounded up to 256, 512, 1024, 2048 ..., then the speeds of writing to it in KB/s
   vga_13h REAL, vga_x REAL, vga_101h REAL, vga_vesa REAL,
   video_id TEXT,                      -- pci_names.id, if SPEEDSYS has no name for the video card
+  storage_id TEXT,                    -- pci_storage.id, the same for the controller of the tested drive
   words    TEXT                       -- everything that can be searched
 );
 -- The PCI numbers of video cards without a name in SPEEDSYS that were in a result, see src/names.js
@@ -69,6 +70,13 @@ CREATE TABLE IF NOT EXISTS pci_names (
   id      TEXT PRIMARY KEY,           -- vendor and device: '10DE:00FE'
   name    TEXT,                       -- NULL if none was found
   source  TEXT,                       -- 'list' (src/pci-names.js) or 'admin' (typed on the admin page); NULL without a name
+  created INTEGER NOT NULL
+);
+-- The same for disk controllers, all of a result; the list is src/pci-storage.js
+CREATE TABLE IF NOT EXISTS pci_storage (
+  id      TEXT PRIMARY KEY,
+  name    TEXT,
+  source  TEXT,
   created INTEGER NOT NULL
 );
 -- Links from the parts of a result to The Retro Web, set by its owner; see src/links.js
@@ -85,6 +93,7 @@ CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);
 CREATE INDEX IF NOT EXISTS accounts_created ON accounts (created);
 CREATE INDEX IF NOT EXISTS facts_version ON facts (version);
 CREATE INDEX IF NOT EXISTS facts_video_id ON facts (video_id);
+CREATE INDEX IF NOT EXISTS facts_storage_id ON facts (storage_id);
 CREATE INDEX IF NOT EXISTS links_part ON links (part);
 CREATE INDEX IF NOT EXISTS results_owner ON results (owner, created);
 CREATE INDEX IF NOT EXISTS results_claim ON results (claim_key);

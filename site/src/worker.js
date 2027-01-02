@@ -43,6 +43,7 @@ import { catchUp, charts, compare, keep, search, tagOf } from './search.js';
 import { large, small } from './picture.js';
 import * as plain from './plain.js';
 import { judged } from '../public/emulator.js';
+import { controllerNames } from './names.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from '../public/report.js';
 import { isPcx } from '../public/pcx.js';
 
@@ -112,7 +113,7 @@ async function route(request, env, url) {
     if (code) return plain.unsaved(code, decoded(code));
   }
   const one = /^\/api\/results\/([0-9a-z]{8})$/.exec(path);
-  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, judged(decoded(a.code), a), a.mine, decoded) }); }
+  if (one) { const a = await byId(env, one[1], await account(request, env, url)); return json({ ...a, parts: await partsOf(env, a.id, a.shown, a.mine, decoded), shown: undefined }); }
   if (path === '/api/me') { const me = await account(request, env, url); return json({ in: !!me, name: me && me.name, logins: logins(env).length + 1 }); }
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
@@ -125,13 +126,13 @@ async function route(request, env, url) {
     /* Cloudflare and browsers keep it for an hour and not longer, as a result can be hidden */
     const kept = globalThis.caches?.default, key = `https://${url.host}${path}`, old = kept && await kept.match(key);
     if (old) return old;
-    const a = await byId(env, drawn[1]), r = judged(decoded(a.code), a), address = `dbcc.net/r/${drawn[1]}`;
+    const a = await byId(env, drawn[1]), r = a.shown, address = `dbcc.net/r/${drawn[1]}`;
     const res = new Response(await (drawn[2] ? small : large)(r, address), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' } });
     if (kept) await kept.put(key, res.clone());
     return res;
   }
   if (path.startsWith('/r/')) {
-    const me = await account(request, env, url), a = await byId(env, path.slice(3), me), r = judged(decoded(a.code), a);
+    const me = await account(request, env, url), a = await byId(env, path.slice(3), me), r = a.shown;
     a.parts = await partsOf(env, a.id, r, a.mine, decoded);
     return plain.saved(a, r, secure(request, url), me, url.host);
   }
@@ -288,11 +289,13 @@ function decoded(code) {
   try { return report ? parse(code, SpeedsysCode.emulator) : SpeedsysCode.decode(code); } catch (e) { throw new Refused(400, `${report ? e.message : trouble(e)}.`); }
 }
 
+/* A saved result; shown is what is in it, with the names of this site */
 async function byId(env, id, me = null) {
   const r = await env.DB.prepare('SELECT r.id, r.code, r.created, r.source, r.name, r.claim IS NOT NULL AND r.name IS NULL AS waiting, r.owner, r.said, r.ruling, r.mhz, p.name AS card FROM results r LEFT JOIN facts f ON f.id = r.id LEFT JOIN pci_names p ON p.id = f.video_id WHERE r.id = ? AND r.hidden = 0').bind(id).first();
   if (!r) throw new Refused(404, 'There is no such result, or it was removed.');
   const { owner, ...a } = r;
-  return { ...a, waiting: !!r.waiting, said: !!r.said, owned: !!owner, mine: !!me && owner === me.id };
+  const shown = decoded(a.code), all = { ...a, names: await controllerNames(env, shown), waiting: !!r.waiting, said: !!r.said, owned: !!owner, mine: !!me && owner === me.id };
+  return { ...all, shown: judged(shown, all) };
 }
 
 /* The code in an address or in what follows its ? or #, or null. Something may
@@ -315,7 +318,7 @@ async function save(request, env, text, source, me = null, said = false) {
     /* Only its owner can still say that it was an emulator, not anybody who has the code */
     const mine = !!me && old.owner === me.id && !old.hidden, now = !!old.said || said && mine;
     await env.DB.prepare('UPDATE results SET sends = sends + 1, said = ? WHERE id = ?').bind(now ? 1 : 0, id).run();
-    return { id, isNew: false, mine, said: !old.hidden && now, ruling: old.hidden ? null : old.ruling, mhz: old.hidden ? null : old.mhz, card: old.card, name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
+    return { id, isNew: false, mine, said: !old.hidden && now, ruling: old.hidden ? null : old.ruling, mhz: old.hidden ? null : old.mhz, card: old.card, names: await controllerNames(env, r), name: old.hidden ? null : old.name, waiting: !old.hidden && !old.name && !!old.claim, owned: !old.hidden && !!old.owner };
   }
   const now = Date.now();
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE created > ?').bind(now - 864e5).first();
@@ -326,7 +329,7 @@ async function save(request, env, text, source, me = null, said = false) {
     .bind(id, code, now, source, r.cpu.name + (r.cpu.mhz ? ` ${r.cpu.mhz} MHz` : ''), r.disk ? r.disk.model : '',
       request.headers.get('CF-Connecting-IP') || '', (request.headers.get('User-Agent') || '').slice(0, 300),
       me && me.name ? me.id : null, me ? me.name : null, me ? me.name_key : null, said ? 1 : 0).run();
-  return { id, isNew: true, name: me ? me.name : null, waiting: false, owned: !!(me && me.name), mine: !!(me && me.name), said, ruling: null, card: r.card };
+  return { id, isNew: true, name: me ? me.name : null, waiting: false, owned: !!(me && me.name), mine: !!(me && me.name), said, ruling: null, card: r.card, names: r.names };
 }
 
 /* The first name stays, or else anybody could take over a result. Only the admin page removes one.

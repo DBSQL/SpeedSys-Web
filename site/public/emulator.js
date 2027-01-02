@@ -6,8 +6,9 @@ export const ASK_EMULATED = 'This ran in an emulator or virtual machine';
 export const suspected = r => Boolean(r.emulator) && !r.emulator.certain;
 
 /* The result as it is shown: with r.emulator null or { name, certain, by }, by: 'sender', 'admin' or nothing */
-export function judged(r, { said, ruling, mhz, card } = {}) {
+export function judged(r, { said, ruling, mhz, card, names } = {}) {
   if (card) r.card = card;   /* the name for a video card with only PCI numbers */
+  if (names) r.names = names;   /* the same for disk controllers, by number */
   /* A clock that was corrected by hand. The multiplier came from the wrong one */
   if (mhz) { r.cpu.mhz = mhz; r.cpu.multiplier = null; r.cpu.corrected = true; }
   const found = r.emulator || null, sure = found && found.certain;

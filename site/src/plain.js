@@ -171,7 +171,7 @@ export function search(a) {
   const cut = (s, most = 24, at = most) => s && s.length > most ? `<td title="${esc(s)}">${esc(s.slice(0, at).trim())}</td>` : `<td>${esc(s || '-')}</td>`;
   /* A video card's at the last space in columns 40 to 50 */
   const card = s => { const at = (s || '').lastIndexOf(' ', 49); return cut(s, 50, at >= 39 ? at : 50); };
-  const size = kb => { const mb = kb / 1024; return kb === null || kb === undefined ? '-' : esc(written(mb, mb < 10 && mb % 1 ? 2 : 0)); };
+  const size = kb => { const mb = kb / 1024; return kb === null || kb === undefined ? '-' : esc(written(mb, mb % 1 ? mb * 2 % 1 ? 2 : 1 : 0)); };
   const own = r => vga ? `${card(r.video)}<td align="right">${size(r.vga_kb)}</td>` : `${cut(r.storage)}${cut(r.disk)}<td>${esc(r.transfer || '')}</td>`;
   const value = (r, k) => exact(VGA[k] && r[k] ? r[k] / 1024 : r[k]);
   /* In two lines, so that the heading doesn't make a column wider than its numbers */
@@ -179,14 +179,14 @@ export function search(a) {
   const heads = all => all.map(k => `<th align="right">${head(k)}</th>`).join(''), values = (r, all) => all.map(k => `<td align="right">${value(r, k)}</td>`).join('');
   /* The same search on the other screen */
   const other = v => query({ view: v === 'vga' ? v : '', ...Object.fromEntries(['q', ...fieldsOf(v, {})].map(k => [k, a.asked[k]])), sort: a.by && ORDERS[v][a.by] ? a.by : '', checked: a.checked ? '1' : '', emulated: a.emulated });
-  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td align="right">${esc(clock(r.fsb))}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(clock(r.bus))}</td>${values(r, first)}${own(r)}${values(r, shown)}<td>${esc(day(r.created))}</td></tr>`).join('\n');
+  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td align="right">${esc(clock(r.fsb))}</td>${values(r, first)}<td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(clock(r.bus))}</td>${own(r)}${values(r, shown)}<td>${esc(day(r.created))}</td></tr>`).join('\n');
   return page(`Search - ${TITLE}`, `<div class="stack full"><div><h1>Search the results</h1>
 <p class="tabs">${Object.entries(VIEWS).map(([v, text]) => v === view ? `<b>${text}</b>` : `<a href="/search${other(v) && `?${other(v)}`}">${text}</a>`).join(' ')}</p></div>
 ${box('Find', `<form method="get" action="/search" class="finder${vga ? ' vga' : ''}">${vga ? field('view', 'vga') : ''}${fieldsOf(view, a.asked).map(k => words(k, NAMED[k] || TEXTS[k])).join('\n')}
-<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(orders).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 ${words('q', 'Any words, or a Retro Web address')}
+<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(orders).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">CPU<br>MHz</th><th align="right">FSB<br>MHz</th><th>Chipset</th><th>Bus MHz</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">VGA<br>MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">CPU<br>MHz</th><th align="right">FSB<br>MHz</th>${heads(first)}<th>Chipset</th><th>Bus MHz</th>${vga ? '<th>Video Card</th><th align="right">VGA<br>MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {

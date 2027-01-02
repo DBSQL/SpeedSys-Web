@@ -5,7 +5,7 @@
 import { DRIVES, PROCESSORS, scale } from './marks.js';
 import { tag } from './emulator.js';
 import { nameOf } from './links.js';
-import { VENDORS, clock, controller, kbs, module, steps, storage, tenths, videoCard, videoMemory, videoWrites, tsc } from './text.js';
+import { VENDORS, clock, controller, hbas, kbs, module, steps, storage, tenths, videoCard, videoMemory, videoWrites, tsc } from './text.js';
 export const fmt = (v, digits = 0) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const NOT_CHECKED = 'This comes from a text report without a code. Nobody can tell if its values were changed.';
 export const FROM_PICTURE = 'This was read from a picture of the screen. Nobody can tell if its values were changed. The graphs are as exact as the picture, to about one dot.';
@@ -69,7 +69,7 @@ export function views(kit) {
       ['EISA board ID', r.eisaId], ['BIOS', r.bios], ['BIOS date', r.biosDate && el('span', { className: 't-green' }, r.biosDate)],
       ['ISA clock', unit(r.isa.mhz, 'MHz', 2)], r.isa.mhz !== null && ['8-bit ISA read', unit(r.isa.readNs, 'ns')],
       ['PCI clock', clock(r.pciBus)], ['AGP clock', clock(r.agpBus)],
-      ...(r.hbas && r.hbas.length > 1 ? r.hbas.map(c => [c.label, c.name]) : [['Storage controller', controller(r)]]), ['Video', videoCard(r)], ['Video memory', videoMemory(r)],
+      ...(r.hbas && r.hbas.length > 1 ? hbas(r).map(c => [c.label, c.name]) : [['Storage controller', controller(r)]]), ['Video', videoCard(r)], ['Video memory', videoMemory(r)],
       ...videoWrites(r).map(([mode, v]) => [`VGA ${mode} write`, kbs(v)]),
       ['DOS', r.os], ['Tested with', `SPEEDSYS ${r.version}`],
     ]));

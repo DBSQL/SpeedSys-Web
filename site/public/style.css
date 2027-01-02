@@ -144,11 +144,13 @@ input[type=file]::file-selector-button { font: inherit; padding: 4px 12px; margi
 .dosscreen text.c-green { fill: var(--green); } .dosscreen .curve.c-green { stroke: var(--green); }
 /* search, charts, and one result among the others */
 .finder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)); gap: 0 18px; align-items: end; }
-/* Each field above its column of the results, as well as columns of any width allow */
-@media (min-width: 1100px) { .finder { grid-template-columns: 20.4% 32.9% 12.4% 13% auto; column-gap: 0; } .finder.vga { grid-template-columns: 20% 31.7% 17% auto; } .finder > .field { padding-right: 14px; } }
+/* Fields of one width fill the lines; the one for any words is wider, so the order and the button end the second line */
+.finder > .field, .finder input { max-width: none; }
+@media (min-width: 1100px) { .finder { grid-template-columns: repeat(5, minmax(0, 1fr)); } .finder.vga { grid-template-columns: repeat(4, minmax(0, 1fr)); } .finder > :nth-last-child(3) { grid-column: span 3; } .finder.vga > :nth-last-child(3) { grid-column: span 2; } }
 select { font: inherit; font-size: 16px; padding: 6px 8px; min-height: 40px; width: 100%; border: 1px solid var(--teal); border-radius: 0; background: var(--black); color: var(--white); }
 input[type=checkbox] { width: 20px; min-height: 20px; vertical-align: middle; }
-.found th { vertical-align: bottom; } .found [align="right"], .found td:nth-child(5), .found td:last-child, .found:not(.vga) td:nth-child(10) { width: 1px; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td[align="right"], .found:not(.vga) td:nth-child(10) { min-width: 0; } .found td:nth-child(4) { min-width: 8.5em; } .found td:nth-child(5) { white-space: nowrap; } .found td:nth-child(8), .found:not(.vga) td:nth-child(9) { min-width: 8em; } .found td:last-child { white-space: nowrap; } .found.vga td:nth-child(9) { white-space: nowrap; } .scroll.found [align="right"] { text-align: right; }
+.found th { vertical-align: bottom; } .found [align="right"], .found td:nth-child(7), .found td:last-child, .found:not(.vga) td:nth-child(10) { width: 1px; } .found td { white-space: normal; min-width: 6em; vertical-align: top; } .found td[align="right"], .found:not(.vga) td:nth-child(10) { min-width: 0; } .found td:nth-child(6) { min-width: 8.5em; } .found td:nth-child(7) { white-space: nowrap; } .found td:nth-child(8), .found:not(.vga) td:nth-child(9) { min-width: 8em; } .found td:last-child { white-space: nowrap; } .found.vga td:nth-child(9) { white-space: nowrap; } .scroll.found [align="right"] { text-align: right; }
+@media (max-width: 1400px) { .found.vga th, .found.vga td { padding-right: 5px; } }
 .ranks td:nth-child(3) { width: 45%; min-width: 9em; } .ranks td:first-child { white-space: normal; min-width: 9em; } .ranks svg { display: block; }
 @media (min-width: 900px) { .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two > .across { grid-column: 1 / -1; } .two > section { align-self: start; } }
 .home > section { align-self: stretch; } .home > .o0 { grid-column: 1 / -1; }

@@ -63,8 +63,9 @@ export function site(data, ADMIN_PASSWORD, more = LOCAL) {
 export function environment(data, ADMIN_PASSWORD, more) {
   if (data !== ':memory:') mkdirSync(dirname(data), { recursive: true });
   const db = new DatabaseSync(data);
-  /* The indexes in schema.sql need this column */
+  /* The indexes in schema.sql need these columns */
   const has = db.prepare('PRAGMA table_info(facts)').all(); if (has.length && !has.some(c => c.name === 'video_id')) db.exec('ALTER TABLE facts ADD COLUMN video_id TEXT');
+  if (has.length && !has.some(c => c.name === 'storage_id')) db.exec('ALTER TABLE facts ADD COLUMN storage_id TEXT');
   db.exec(readFileSync(at('src/schema.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'said')) db.exec(readFileSync(at('src/emulator.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'cpu_class')) db.exec(readFileSync(at('src/similar.sql'), 'utf8'));

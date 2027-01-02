@@ -205,7 +205,8 @@ or in PowerShell without Node.js:
 | `src/schema.sql` | The database |
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
 | `src/similar.sql` | The columns that tell what is similar, for a database from before the comparison used them; to run once |
-| `src/names.js`, `src/pci-names.js` | Names for video cards that SPEEDSYS only knows by PCI numbers; the list is made by `tools/pci-names.mjs` from [pci.ids](https://pci-ids.ucw.cz/) |
+| `src/names.js`, `src/pci-names.js`, `src/pci-storage.js` | Names for video cards and disk controllers that SPEEDSYS only knows by PCI numbers; the lists are made by `tools/pci-names.mjs` from [pci.ids](https://pci-ids.ucw.cz/) |
+| `src/pci-storage.sql` | The table for the names of disk controllers; to run once |
 | `src/fsb.sql` | The column for the front side bus; to run once |
 | `src/pci-names.sql` | The table for these names, and some indexes; to run once |
 | `src/vga.sql` | The columns for the search with VGA; to run once |
@@ -241,6 +242,7 @@ Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `s
     npx wrangler d1 execute speedsys --remote --file src/vga.sql
     npx wrangler d1 execute speedsys --remote --file src/pci-names.sql
     npx wrangler d1 execute speedsys --remote --file src/fsb.sql
+    npx wrangler d1 execute speedsys --remote --file src/pci-storage.sql
     npx wrangler d1 execute speedsys --remote --file src/links.sql
 
 It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in

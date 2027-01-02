@@ -46,13 +46,21 @@ export function modes(d) {
 /* The controller of the drive that was tested, or '' if that is not known. Older codes have the boot drive's, or only the chip on the VL-bus */
 const named = p => Object.hasOwn(CONTROLLERS, p.vendor + p.device) ? CONTROLLERS[p.vendor + p.device] : '';
 const byId = p => `${Object.hasOwn(VENDORS, p.vendor) ? VENDORS[p.vendor] : 'PCI'} ${p.vendor}:${p.device}`;
-export function controller(r) {
+/* The number at the end of a name such as Intel 8086:3A20, or ''; r.names has the site's names for these */
+const idIn = text => (/^[^:]*\b([0-9A-F]{4}:[0-9A-F]{4})$/i.exec(text) || ['', ''])[1].toUpperCase();
+const known = (r, text) => r.names && Object.hasOwn(r.names, idIn(text)) ? r.names[idIn(text)] : text;
+export const controller = r => known(r, tested(r));
+/* The numbers of the tested drive's controller, if SPEEDSYS has no name for it, or '', and those of all such controllers */
+export const controllerId = r => idIn(tested(r));
+export const controllerIds = r => [...new Set([tested(r), ...(r.controllers || []).map(c => plainName(r, c)), ...(r.hbas || []).map(c => c.name)].map(idIn).filter(Boolean))].slice(0, 20);
+function tested(r) {
   const own = (r.controllers || []).find(c => c.drives.some(d => d.tested));
-  if (own) return nameOf(r, own);
+  if (own) return plainName(r, own);
   const p = Number.isInteger(r.storagePci) ? r.pci[r.storagePci] : null;
   return p ? named(p) || byId(p) : r.storage || r.vlbIde || '';
 }
-const nameOf = (r, c) => { const p = Number.isInteger(c.pci) ? r.pci[c.pci] : null; return p ? named(p) || byId(p) : c.name || ''; };
+const plainName = (r, c) => { const p = Number.isInteger(c.pci) ? r.pci[c.pci] : null; return p ? named(p) || byId(p) : c.name || ''; };
+const nameOf = (r, c) => known(r, plainName(r, c));
 /* What kind a controller is, for its label. A code has a PCI device's number but not its class, so its name must tell, or
  * a drive on an IDE port. Whatever else has a name in a code is a VL-bus or ISA IDE chip */
 const kindOf = (name, pci, port) => /SATA|Serial ATA/i.test(name) ? 'SATA' : port ? 'IDE' : /SCSI|\bSAS\b|53C\d/i.test(name) ? 'SCSI' : /IDE|ATA|UDMA/.test(name) ? 'IDE'
@@ -61,7 +69,7 @@ const kindOf = (name, pci, port) => /SATA|Serial ATA/i.test(name) ? 'SATA' : por
 const labelled = all => { const n = {}; return all.map(({ kind, ...c }) => ({ label: `${kind} HBA${n[kind] = (n[kind] || 0) + 1}`, ...c })); };
 /* The controllers as { label, name } for a result without a list of drives */
 export function hbas(r) {
-  if (r.hbas && r.hbas.length) return r.hbas;
+  if (r.hbas && r.hbas.length) return r.hbas.map(c => ({ ...c, name: known(r, c.name) }));
   const name = controller(r);
   return name ? labelled([{ kind: kindOf(name, Number.isInteger(r.storagePci)), name }]) : [];
 }
@@ -96,7 +104,7 @@ export function storage(r) {
  * for one that only has numbers */
 export const videoCard = r => r.card && cardId(r) ? r.card : cardOf(r);
 /* The PCI numbers of a video card without a name here, such as 10DE:00FE, or '' */
-export const cardId = r => (/^[^:]*\b([0-9A-F]{4}:[0-9A-F]{4})$/i.exec(cardOf(r)) || ['', ''])[1].toUpperCase();
+export const cardId = r => idIn(cardOf(r));
 function cardOf(r) {
   const p = Number.isInteger(r.videoPci) ? r.pci[r.videoPci] : null, key = p && p.vendor + p.device;
   return p ? Object.hasOwn(CARDS, key) ? CARDS[key] : byId(p) : r.videoCard || r.videoName || '';
@@ -130,7 +138,7 @@ export function notes(r) {
   const own = r.more, ofDrive = ([k]) => /^(ATA |Raw |Read 1|Random 4)/.test(k), emu = r.emulator ? [['Emulator', emulator(r.emulator)]] : [];
   if (own) {   /* a text report has them itself, but the word on the emulator can be another by now */
     /* A bus that was not found is left out */
-    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, (/^(VGA BIOS|SYS BIOS|Option ROM)$/.test(k) ? v.replace(/^([0-9A-F]{4}), ?([\d.]+KB)(?:, ?(\d+ns))?/, (_, ...p) => p.slice(0, 3).filter(Boolean).join(', ')) : v)]), at = all.findIndex(([k]) => k === 'Random access');
+    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, (/^(VGA BIOS|SYS BIOS|Option ROM)$/.test(k) ? v.replace(/^([0-9A-F]{4}), ?([\d.]+KB)(?:, ?(\d+ns))?/, (_, ...p) => p.slice(0, 3).filter(Boolean).join(', ')) : / HBA\d$|^Storage Ctrl$/.test(k) ? known(r, v) : v)]), at = all.findIndex(([k]) => k === 'Random access');
     all.splice(at < 0 ? all.findLastIndex(l => !ofDrive(l)) + 1 : at, 0, ...emu);
     return { system: all.filter(l => !ofDrive(l)), drive: all.filter(ofDrive) };
   }

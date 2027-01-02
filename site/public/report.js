@@ -141,7 +141,7 @@ export function parse(text, find) {
     const first = num(get('graph', 'Memory first block'));
     if (first && r.memory) for (const x of ['', ' MMX']) for (const k of SPED) {
       const points = graph(`Memory ${k}${x}`);
-      if (points && points.length === 41) { r.memory.blockKB = points.map((_, i) => first * 2 ** (i / 4)); r.memory[k + x.trim()] = { points, max: Math.max(...points), cache: [], memory: null }; }
+      if (points && (points.length === 41 || points.length === 57)) { r.memory.blockKB = points.map((_, i) => first * 2 ** (i / 4)); r.memory[k + x.trim()] = { points, max: Math.max(...points), cache: [], memory: null }; }
     }
   }
   for (const [section, k, v] of out) {

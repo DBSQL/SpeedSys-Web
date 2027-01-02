@@ -312,11 +312,26 @@
   function memory(b) {
     const mmx = b.get(1), sizes = Array.from({ length: 11 }, (_, i) => 4 << i), cache = [];
     for (let i = 0; i < 10; i++) if (b.get(1)) cache.push(i);
-    const more = b.packed ? b.get(2) : 0, steps = [[], [5, 10, 17], [2, 5, 7, 10, 14, 17, 21]][more];
+    const more = b.packed ? b.get(2) : 0;
+    if (more === 3) return big(b, mmx, cache);
+    const steps = [[], [5, 10, 17], [2, 5, 7, 10, 14, 17, 21]][more];
     if (!steps) throw new Error('The code is damaged: its memory graph has no such size');
     const rows = [...cache.slice(0, 3), 10], r = { blockKB: sizes.flatMap((kb, i) => i < 10 ? [kb, ...steps.map(s => between(i, s))] : [kb]), cacheBlocksKB: cache.slice(0, 3).map(i => sizes[i]) };
     for (const name of ['move', 'read', 'write'].concat(mmx ? ['moveMMX', 'readMMX', 'writeMMX'] : [])) {
       const exact = rows.map(() => b.num() / 100);
+      r[name] = { cache: exact.slice(0, -1), memory: exact[exact.length - 1], ...b.curve(r.blockKB.length, 100) };
+    }
+    return r;
+  }
+  /* From 4 KB to 64 MB, for a CPU with a cache over 2 MB: 15 sizes, or 57 with the quarters of each doubling.
+   * Those are the nearest of the graph's 250 steps, and SPEEDSYS rounds their sizes down to 128 bytes */
+  function big(b, mmx, cache) {
+    const all = b.get(1), sizes = Array.from({ length: 15 }, (_, i) => 4 << i);
+    for (let i = 10; i < 14; i++) if (b.get(1)) cache.push(i);
+    const at = k => { const s = Math.floor((k * 250 + 28) / 56) * 14, i = Math.floor(s / 250); return ((1024 + Math.floor(s % 250 * 1024 / 250)) * 2 ** i & ~31) / 256; };
+    const rows = cache.slice(0, 3).length + 1, r = { blockKB: all ? Array.from({ length: 57 }, (_, k) => k % 4 ? at(k) : sizes[k / 4]) : sizes, cacheBlocksKB: cache.slice(0, 3).map(i => sizes[i]) };
+    for (const name of ['move', 'read', 'write'].concat(mmx ? ['moveMMX', 'readMMX', 'writeMMX'] : [])) {
+      const exact = Array.from({ length: rows }, () => b.num() / 100);
       r[name] = { cache: exact.slice(0, -1), memory: exact[exact.length - 1], ...b.curve(r.blockKB.length, 100) };
     }
     return r;

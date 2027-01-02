@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { crc32, inflateSync } from 'node:zlib';
 import { format2, full, machine, report } from './encode.mjs';
-import { clean, codeIn, parse, trouble } from '../public/report.js';
+import { clean, codeIn, parse, textOf, trouble } from '../public/report.js';
 import { keyOf } from '../public/name.js';
 import { environment, site as serve } from '../local.mjs';
 import worker from '../src/worker.js';
@@ -750,6 +750,39 @@ group('limit', async ({ dos }) => {
     ok(`memory graph, ${f}`, mem.length === (graphs || (r.memory?.readMMX ? 2 : 1)) && mem.every(c => c.x.length === n && c.places.length === n && c.places[0] === 0 && c.places.at(-1) === 1 && c.places.every((p, i) => !i || p > c.places[i - 1]) && c.series.every(s => s.points.length === n) && new Set(c.x).size === n
       && c.ticks.map(([i, x]) => x).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB'), JSON.stringify(mem[0]?.ticks));
   }
+}
+/* The memory graph to 64 MB, for a processor with more than 2 MB of cache */
+{ const { views } = await import('../public/view.js'), { screen } = await import('../public/screen.js'), { fromPicture, texts, unpack } = await import('../public/pcx.js'), { FONT } = await import('../public/font.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');
+  const none = () => null, drawn = r => { const t = [], lines = [], marks = []; screen(r, '', (tag, a, s) => { if (tag === 'text') t.push([s, a]); if (tag === 'polyline') lines.push(a.points.split(' ').map(p => p.split(',').map(Number))); if (tag === 'path' && a.class === 'dots' && /^M\d+\.5 281V463$/.test(a.d)) marks.push(parseInt(a.d.slice(1), 10)); return { append() {} }; }); return { t, lines: lines.filter(l => l[0][0] === 373), marks }; };
+  for (const big of [0, 1]) {
+    const r = decode(format2({ big })), n = big ? 57 : 15, charts = []; r.cacheKB = [32, 256, 12288];
+    for (const k of ['read', 'write', 'move']) r.memory[k].points = r.memory.blockKB.map((_, i) => 40000 - i * 500);
+    ok(`64 MB, ${n} sizes: decoded`, r.memory.blockKB.length === n && r.memory.blockKB.at(-1) === 65536 && r.memory.cacheBlocksKB.join() === '32,8192' && r.memory.read.cache.length === 2 && r.disk.model === 'TEST DRIVE', JSON.stringify(r.memory));
+    views({ el: none, card: none, list: none, bar: none, lineChart: c => { charts.push(c); } }).result(r); const c = charts.find(c => /^Memory/.test(c.label));
+    ok(`64 MB, ${n} sizes: the chart`, c.places[0] === 0 && c.places.at(-1) === 1 && c.places.every((p, i) => !i || p > c.places[i - 1]) && new Set(c.x).size === n && c.ticks.map(x => x[1]).join() === '4 KB,16 KB,64 KB,256 KB,1 MB,4 MB,16 MB,64 MB', JSON.stringify(c.ticks));
+    const d = drawn(r), below = d.t.filter(([, a]) => a.x > 372 && a.y > 462).map(x => x[0]);
+    ok(`64 MB, ${n} sizes: the screen`, d.lines.length === 3 && d.lines.every(l => l.length === n && l.at(-1)[0] === 622 && l.every(p => p[0] >= 373 && p[0] <= 622)) && d.marks.join() === '409,444,480,516,552,587' && below.join() === '4,16,64,256,1M,4M,16M,64M' && d.t.some(x => x[0] === 'Cache level 3(12288 KB)') === false, JSON.stringify([below, d.marks, d.lines[0]]));
+    r.memory.cacheBlocksKB = [32, 256, 8192]; for (const k of ['read', 'write', 'move']) r.memory[k].cache = [3, 2, 1];
+    ok(`64 MB, ${n} sizes: a cache of five digits`, drawn(r).t.some(x => x[0] === 'Cache level 3(12288 KB)') && drawn(r).t.some(x => x[0] === 'Cache level 2 (256 KB)'));
+  }
+  { const d = drawn(decode(codes['n_41.txt'])); ok('4 MB: the screen as before', d.marks.join() === '423,473,523,573' && d.lines.every(l => l.at(-1)[0] === 622) && d.t.some(x => x[0] === '4 KB') && d.t.some(x => x[0] === '4096'), JSON.stringify(d.marks)); }
+  /* A picture with the new marks: made from an old one, its curves replaced by one that falls by a dot each four */
+  const image = unpack(new Uint8Array(readFileSync(at('pictures/memory480b1.pcx')))), px = image.px.slice(), old = parse(clean(fromPicture(image))), at2 = (x, y, c) => { px[y * 640 + x] = c; };
+  const write = (x, y, s) => [...s].forEach((l, i) => { for (let j = 0; j < 8; j++) { const bits = parseInt(FONT[l].slice(j * 2, j * 2 + 2), 16); for (let k = 0; k < 6; k++) at2(x + i * 6 + k, y + j, bits & 128 >> k ? 15 : 0); } });
+  const kind = texts(image).find(t => /^Writing$/.test(t.text) && t.x > 530); let color = 0; for (let y = kind.y; y < kind.y + 8; y++) { const c = px[y * 640 + 528]; if (c && c !== 3 && c !== 11) color = c; }
+  for (let y = kind.y + 8; y < 463; y++) for (let x = 373; x < 622; x++) if (px[y * 640 + x] === color) at2(x, y, 0);
+  for (let x = 373; x <= 622; x++) at2(x, 380 + (x - 373 >> 2), color);
+  for (let y = 464; y < 472; y++) for (let x = 373; x < 622; x++) at2(x, y, 0);
+  for (const [t, x] of [['4', 378], ['16', 390], ['64', 426], ['256', 456], ['1M', 498], ['4M', 534], ['16M', 564], ['64M', 600]]) write(x, 464, t);
+  const t = clean(fromPicture({ ...image, px })), m = parse(t).memory;
+  ok('64 MB: a picture', m.write.points.length === 57 && m.blockKB.at(-1) === 65536 && m.blockKB[0] === 4 && m.write.points.every((v, i, a) => !i || v <= a[i - 1]) && m.write.points[0] > m.write.points[56] * 2 && clean(t) === t, JSON.stringify(m)); ok('4 MB: a picture as before', old.memory.blockKB.length === 41);
+  /* Real runs with a made-up L3, only on the PC they were made on */
+  for (const n of ['nextbm12', 'nextbm32']) if (existsSync(at(`pictures/${n}.pcx`))) {
+    const raw = textOf(readFileSync(at(`pictures/${n}.txt`))), code = decode(codeIn(raw)), said = parse(clean(raw)), seen = parse(clean(fromPicture(unpack(new Uint8Array(readFileSync(at(`pictures/${n}.pcx`))))))), { factsOf } = await import('../src/search.js');
+    ok(`${n}: code, report and picture agree`, code.memory.blockKB.length === 57 && seen.memory.blockKB.length === 57 && code.cacheKB[2] === said.cacheKB[2] && said.cacheKB[2] === seen.cacheKB[2] && factsOf(code).memory === factsOf(said).memory && ['write', 'readMMX', 'writeMMX', 'moveMMX'].every(k => seen.memory[k].points.every((v, i) => Math.abs(v - code.memory[k].points[i]) < code.memory[k].max * .03)), JSON.stringify(seen.memory)); }
+  /* More than 4 GB of memory */
+  for (const mb of [8192, 127040]) { const { report: shown } = await import('../public/text.js'), x = parse(clean(report().replace('256 MB (SDRAM PC133)', mb + ' MB')));
+    ok(`${mb} MB of memory`, x.memoryMB === mb && shown(x).includes(`: ${mb} MB`) && drawn(x).t.some(t => t[0] === `: ${mb} MB`), [x.memoryMB, drawn(x).t.filter(t => / MB$/.test(t[0])).map(t => t[0])]); }
 }
 /* The clock of the time stamp counter: from codes, reports and pictures, or not at all */
 { const { report: shown } = await import('../public/text.js'), { screen } = await import('../public/screen.js'), { views } = await import('../public/view.js'), { fromPicture, unpack } = await import('../public/pcx.js'), { decode } = createRequire(import.meta.url)('../../web/speedsys-code.js');

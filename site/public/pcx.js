@@ -134,7 +134,9 @@ function curves({ w, px: dots }, all, found) {
       for (let y = r.y; y < r.y + 8; y++) { const c = px[y * w + 528]; if (c && c !== 3 && c !== 11) { for (let x = 518; x < 538; x++) if (px[y * w + x] === c) px[y * w + x] = 0; return [r.text, c]; } }
       return [r.text, 0];
     });
-    const steps = Array.from({ length: 41 }, (_, i) => 373 + i * 6.225), before = out.length;
+    /* From 4 KB to 4 MB or so, or to 64 MB: at each quarter of a doubling */
+    const to64 = all.some(r => r.color === 15 && r.y === 464 && r.x > 372 && /(^| )64M$/.test(r.text)), quarters = to64 ? 56 : 40;
+    const steps = Array.from({ length: quarters + 1 }, (_, i) => 373 + i * 249 / quarters), before = out.length;
     for (const [text, color] of kinds) if (color) add(`Memory ${{ R: 'read', W: 'write', M: 'move' }[text.replace('MMX ', '')[0]]}${text.startsWith('MMX') ? ' MMX' : ''}`, follow(color, steps, 290, 472, 473, memory, memory < 100 ? 1 : 0));
     if (out.length > before) add('Memory first block', `${first} KB`);
   }

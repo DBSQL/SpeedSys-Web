@@ -128,7 +128,8 @@ export function screen(r, address = '', make = svg) {
     if (graphs.length) { text(318, 261, 'Start of the drive'); text(618, 261, 'End   (KB/s)', 'white', true); } else text(318, 261, r.picture ? 'The graph could not be read' : 'A text report has no drive graph');
   } else text(318, 16, 'No drive was tested');
 
-  /* The memory: SPEEDSYS's graph has 25 dots for each doubling of the block, from 4 KB */
+  /* The memory: SPEEDSYS's graph has 25 dots for each doubling of the block, from 4 KB to 4 MB. For a processor with more
+   * than 2 MB of cache it goes to 64 MB, with other marks below */
   corner(372, 280, 622, 472);
   const m = r.memory;
   if (m) {
@@ -136,15 +137,17 @@ export function screen(r, address = '', make = svg) {
     const kinds = [['yellow', 'Reading', 'read'], ['blue', 'Writing', 'write'], ['green', 'Moving', 'move'], ['brown', 'MMX read', 'readMMX'], ['lgray', 'MMX write', 'writeMMX'], ['magenta', 'MMX move', 'moveMMX'], ['yellow', 'Average', 'average'], ['yellow', 'MMX average', 'averageMMX']].filter(([, , k]) => simple ? simple.kinds[k] : m[k] && m[k].points);
     const of = x => m.averageMMX ? x(m.averageMMX) : average(m, x);
     const curves = m.blockKB ? kinds.map(([color, , k]) => [color, m[k].points]) : simple ? kinds.map(([color, , k]) => [color, simple.kinds[k].flatMap(v => [v, v])]) : [], start = m.blockKB ? m.blockKB[0] : 4;
-    const speeds = [...levels(r).map((l, i) => [`Cache level ${l}${m.cacheBlocksKB && r.cacheKB[l - 1] ? ` (${r.cacheKB[l - 1]} KB)` : ''}`, of(s => s.cache[i])]), [m.averageMMX ? 'MMX throughput' : 'Memory throughput', of(s => s.memory)]].filter(l => has(l[1]));
-    if (curves.length) plot(373, 281, 622, 463, step(Math.max(1, ...curves.flatMap(g => g[1])) / 3.1), 32, simple ? simple.names.slice(1).map((_, i) => 373 + (i + 1) * wide) : [50, 100, 150, 200].map(i => 373 + i), i => simple ? 373 + (i + 1 >> 1) * wide : 373 + 24.9 * Math.log2(m.blockKB[i] / start), curves, 292 + speeds.length * 8);
+    const doublings = m.blockKB ? Math.log2(m.blockKB.at(-1) / start) : 10, large = doublings > 10.5;
+    const speeds = [...levels(r).map((l, i) => [`Cache level ${l}${m.cacheBlocksKB && r.cacheKB[l - 1] ? `${r.cacheKB[l - 1] < 10000 ? ' ' : ''}(${r.cacheKB[l - 1]} KB)` : ''}`, of(s => s.cache[i])]), [m.averageMMX ? 'MMX throughput' : 'Memory throughput', of(s => s.memory)]].filter(l => has(l[1]));
+    if (curves.length) plot(373, 281, 622, 463, step(Math.max(1, ...curves.flatMap(g => g[1])) / 3.1), 32, simple ? simple.names.slice(1).map((_, i) => 373 + (i + 1) * wide) : large ? [409, 444, 480, 516, 552, 587] : [50, 100, 150, 200].map(i => 373 + i), i => simple ? 373 + (i + 1 >> 1) * wide : 373 + 249 / doublings * Math.log2(m.blockKB[i] / start), curves, 292 + speeds.length * 8);
     text(379, 284, simple ? 'Speed of each cache level' : 'Results testing memory-timing'); text(618, 284, '(MB/s)', 'white', true);
     speeds.forEach(([k, v], i) => { text(379, 292 + i * 8, k); text(520, 292 + i * 8, `- ${v.toFixed(2)} MB/s`); });
     if (curves.length) {
       const y = 300 + speeds.length * 8, half = Math.ceil(kinds.length / 2);
       kinds.forEach(([color, name], i) => { const col = kinds.length > 3 && i >= half ? 0 : 1, line = y + (kinds.length > 3 ? i % half : i) * 8; add('path', { d: `M${438 + col * 84} ${line + 3.5}h12`, class: `curve c-${color}` }); text(454 + col * 84, line, name); });
       if (simple) simple.names.forEach((t, i) => text(Math.round(373 + (i + .5) * wide - t.length * 3), 464, t));
-      else [[`${short(start)} KB`, 379], [short(start * 4), 423], [short(start * 16), 473], [short(start * 64), 523], [short(start * 256), 573]].forEach(([t, px], i) => text(i ? px - t.length * 3 : px, 464, t)); if (!simple) text(620, 464, short(start * 1024), 'white', true);
+      else if (large) { text(379, 464, '4'); [['16', 403], ['64', 439], ['256', 475], ['1M', 511], ['4M', 547], ['16M', 583], ['64M', 620]].forEach(([t, px]) => text(px, 464, t, 'white', true)); }
+      else [[`${short(start)} KB`, 379], [short(start * 4), 423], [short(start * 16), 473], [short(start * 64), 523], [short(start * 256), 573]].forEach(([t, px], i) => text(i ? px - t.length * 3 : px, 464, t)); if (!simple && !large) text(620, 464, short(start * 1024), 'white', true);
     }
   } else text(379, 284, 'The memory was not tested');
   return root;

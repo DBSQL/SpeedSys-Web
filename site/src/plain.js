@@ -168,11 +168,13 @@ export function search(a) {
   /* A bus clock, such as PCI ~33.4; the unit is in the heading */
   const clock = s => (s || '').replace(/ MHz$/, '').replace(/\d+(?:\.(\d+))?/, (v, part) => written(+v, part ? part.length : 0));
   /* Long names are cut; the whole one shows up under the mouse */
-  const cut = (s, most = 24, at = most) => s && s.length > most ? `<td title="${esc(s)}">${esc(s.slice(0, at).trim())}</td>` : `<td>${esc(s || '-')}</td>`;
+  const cut = (s, most, at) => s && s.length > most ? `<td title="${esc(s)}">${esc(s.slice(0, at).trim())}</td>` : `<td>${esc(s || '-')}</td>`;
   /* A video card's at the last space in columns 40 to 50 */
   const card = s => { const at = (s || '').lastIndexOf(' ', 49); return cut(s, 50, at >= 39 ? at : 50); };
+  /* A drive's or controller's with more than 32 characters at the first space after 24, or at 32 */
+  const short = s => { const at = (s || '').indexOf(' ', 24); return cut(s, 32, at >= 0 && at < 32 ? at : 32); };
   const size = kb => { const mb = kb / 1024; return kb === null || kb === undefined ? '-' : esc(written(mb, mb % 1 ? mb * 2 % 1 ? 2 : 1 : 0)); };
-  const own = r => vga ? `${card(r.video)}<td align="right">${size(r.vga_kb)}</td>` : `${cut(r.storage)}${cut(r.disk)}<td>${esc(r.transfer || '')}</td>`;
+  const own = r => vga ? `${card(r.video)}<td align="right">${size(r.vga_kb)}</td>` : `${short(r.storage)}${short(r.disk)}<td>${esc(r.transfer || '')}</td>`;
   const value = (r, k) => exact(VGA[k] && r[k] ? r[k] / 1024 : r[k]);
   /* In two lines, so that the heading doesn't make a column wider than its numbers */
   const head = k => VGA[k] ? `${VGA[k].name.replace(' memory', '')}<br>${VGA[k].unit}` : esc(name(k) + (orders[k].unit ? `${NAMED[k] ? '' : ','} ${orders[k].unit}` : '')).replace(' ', '<br>');

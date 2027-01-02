@@ -67,9 +67,9 @@ const TITLE = 'SPEEDSYS results';
 
 export const message = (title, text, status) => page(TITLE, `<h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/">Start page</a></p>`, status);
 
-function result(r, before, head = '') {
+function result(r, before, head = '', after = '') {
   const v = view.result(r);
-  return page(`${v.name} - ${TITLE}`, `${before}<h1>${esc(v.name)}</h1>\n<p>${esc(v.line)}</p>\n${v.warning ? `<p><font color="#ffff55">${esc(v.warning)}</font></p>\n` : ''}${put([v.left[0], v.left[1], v.right, v.left.slice(2)])}`, 200, true, head);
+  return page(`${v.name} - ${TITLE}`, `${before}<h1>${esc(v.name)}</h1>\n<p>${esc(v.line)}</p>\n${v.warning ? `<p><font color="#ffff55">${esc(v.warning)}</font></p>\n` : ''}${put([v.left[0], v.left[1], v.right, v.left.slice(2)])}${after}`, 200, true, head);
 }
 export const unsaved = (code, r) => result(r, `<form method="post" action="/save"><p>${esc(NOTICE)}</p>
 <input type="hidden" name="code" value="${esc(code)}">${suspected(r) ? `<p>${check(false)}</p>` : ''}<input type="submit" value="Submit"></form>\n`);
@@ -100,8 +100,8 @@ const discard = (id, title) => `<details class="discard"><summary>${title}</summ
 /* With the picture that chats and message boards show for a link */
 export function saved(a, r, isSecure, me, host) {
   const address = `https://${host}/r/${a.id}`, meta = (k, v) => `<meta property="og:${k}" content="${esc(v)}">`, v = view.result(Object.assign(r, { parts: a.parts }));
-  return result(r, `<p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n${parts(a)}<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>\n${a.mine ? discard(a.id, 'Delete this result') : ''}`,
-    [meta('title', `${v.name} - ${TITLE}`), meta('description', v.line), meta('url', address), meta('image', `${address}.png`), meta('image:width', 640), meta('image:height', 480), '<meta name="twitter:card" content="summary_large_image">'].join(''));
+  return result(r, '', [meta('title', `${v.name} - ${TITLE}`), meta('description', v.line), meta('url', address), meta('image', `${address}.png`), meta('image:width', 640), meta('image:height', 480), '<meta name="twitter:card" content="summary_large_image">'].join(''),
+    `<hr><p>${esc(savedOn(a))}</p>\n${sender(a, isSecure, me)}\n${parts(a)}<p>To post it on a message board, copy one of these. The first shows <a href="/r/${a.id}.png">the whole screen</a>, the second <a href="/r/${a.id}-small.png">a banner</a>.</p>\n<pre>${esc(boardCode(address, '.png'))}\n${esc(boardCode(address, '-small.png'))}</pre>\n${a.mine ? discard(a.id, 'Delete this result') : ''}`);
 }
 
 /* The pages about a login, the same in every browser. They only exist over HTTPS. */

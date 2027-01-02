@@ -33,6 +33,7 @@ p { margin: 0 0 10px; }
 .note { color: var(--yellow); border: 1px solid var(--yellow); padding: 8px 12px; margin: 0 0 22px; }
 .note p { margin: 0; }
 .save { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding-top: 10px; margin-bottom: 14px; }
+.save.last { margin: 18px 0 0; }
 .save p { margin: 0; flex: 1 1 260px; }
 button { font: inherit; padding: 6px 14px; min-height: 40px; border: 1px solid var(--cyan); border-radius: 0; background: var(--black); color: var(--green); cursor: pointer; }
 button:hover { background: #003c3c; }

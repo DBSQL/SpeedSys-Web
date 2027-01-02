@@ -461,6 +461,7 @@ group('emulators', async () => {
   /* averages */
   let t = (await go('/charts?what=cpu&by=cpu_index')).text; ok('charts: left out', />40<\/td>/.test(t) && !/PENTIUM|AM5X86|>45</.test(t) && t.includes('Include them'), t);
   t = (await go('/search')).text; ok('search: no fields for verified or emulated ones', !/name="(checked|emulated)"/.test(t) && !t.includes('without emulated'), t);
+  { const p = (await go('/r/' + real.id)).text, at = p.indexOf('<p>Saved '); ok('page: who sent it comes after the results', at > p.indexOf('<h1>') && at > p.lastIndexOf('<h2>Memory') && p.indexOf('Sent by') > at, p); }
   ok('dates are YYYY-MM-DD', /<td>20\d\d-[01]\d-[0-3]\d/.test(t) && /Saved 20\d\d-[01]\d-[0-3]\d/.test((await go('/r/' + real.id)).text), t);
   ok('search: the headings', t.includes('for="storage">Storage Controller<') && t.includes('for="drive">Storage<') && t.includes('<th>Bus MHz</th><th align="right">Processor<br>benchmark</th><th align="right">Memory<br>MB/s</th><th>Storage<br>Controller</th><th>Storage</th><th>Estimated<br>Transfer</th><th align="right">Storage<br>benchmark</th><th>Reported</th>') && t.includes('>Storage benchmark, fastest first<'), t);
   { const plain = await import('../src/plain.js'), { factsOf } = await import('../src/search.js'), D = (await import('../../web/speedsys-code.js')).default, { format2 } = await import('./encode.mjs');

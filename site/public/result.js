@@ -24,13 +24,14 @@ const view = views({
   bar,
 });
 const key = t => el('span', { className: 't-green' }, t);
-function show(code, r, ...before) {
+/* What is there to submit comes first, and what belongs to a saved result last */
+function show(code, r, before, after) {
   const v = view.result(r);
   document.title = `${v.name} - SPEEDSYS results`;
   document.getElementById('version').textContent = `Ver ${r.version}`;
-  main.replaceChildren(...[...before, el('h1', {}, v.name), el('p', { className: 'sub' }, v.line),
+  main.replaceChildren(...[before, el('h1', {}, v.name), el('p', { className: 'sub' }, v.line),
     v.warning && el('div', { className: 'note' }, el('p', {}, v.warning)),
-    displays(code, r, v)].filter(Boolean));
+    displays(code, r, v), after].filter(Boolean));
 }
 
 /* The two displays: SPEEDSYS's graphics screen, and its report as DOS shows it. On a small
@@ -261,7 +262,7 @@ async function saved(id) {
     const res = await fetch(`/api/results/${encodeURIComponent(id)}`), a = await res.json();
     if (!res.ok) return message('Not found', a.error);
     const me = await whoAmI();
-    show(a.code, Object.assign(judged(isReport(a.code) ? parse(a.code, SpeedsysCode.emulator) : SpeedsysCode.decode(a.code), a), { parts: a.parts }), el('div', { className: 'card save' },
+    show(a.code, Object.assign(judged(isReport(a.code) ? parse(a.code, SpeedsysCode.emulator) : SpeedsysCode.decode(a.code), a), { parts: a.parts }), null, el('div', { className: 'card save last' },
       el('p', {}, savedOn(a)), link(a.id), sender(a.id, a, me), parts(a.id, a), pictures(a.id), discard(a.id, a.mine)));
   } catch { message('This does not work right now', 'The result could not be loaded. Try again later.'); }
 }

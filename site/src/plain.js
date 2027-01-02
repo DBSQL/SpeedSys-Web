@@ -160,8 +160,8 @@ export function search(a) {
   const first = ['cpu_index', 'memory'], shown = vga ? Object.keys(VGA) : ['disk_index'];
   /* Linear read has no column, and is only offered as the order when a link from the charts asked for it */
   if (a.by && a.by !== 'disk_read' && ![...first, ...shown].includes(a.by)) shown.push(a.by);
-  /* The clock at the end of a processor's name has its own column */
-  const split = s => { const m = /^(.*\S) +(\d+) ?MHz$/i.exec(s || ''); return m ? [m[1], m[2]] : [s, '']; };
+  /* The clock at the end of a processor's name has its own column; the number of cores is left out */
+  const split = name => { const s = (name || '').replace(/\b(?:DUAL|QUAD) CORE /i, ''), m = /^(.*\S) +(\d+) ?MHz$/i.exec(s); return m ? [m[1], m[2]] : [s, '']; };
   /* Decimals only where a number has less than three digits without them */
   const decimals = v => v > 0 ? Math.max(0, 2 - Math.floor(Math.log10(+v.toPrecision(3)))) : 0;
   const exact = v => { const n = decimals(v); return v === null || v === undefined ? '-' : esc(written(v, n)); };
@@ -185,7 +185,7 @@ export function search(a) {
 ${box('Find', `<form method="get" action="/search" class="finder">${vga ? field('view', 'vga') : ''}${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
 <p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(orders).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus MHz</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">Video<br>memory MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus MHz</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">VGA<br>MB</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {

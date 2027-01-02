@@ -1,7 +1,7 @@
 /* The simple pages, for browsers from about 1995 on: tables, forms and colours as
  * HTML 3.2 has them, no script, no style sheet needed, nothing beyond ASCII. They
  * work over plain HTTP. Newer browsers run result.js, which replaces <main>. */
-import { FOUND, NUMBERS, TEXTS } from './search.js';
+import { FOUND, NUMBERS, ORDERS, TEXTS, VGA } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
 import { ABOUT, NEEDS, PROGRAM } from '../public/download.js';
@@ -145,24 +145,45 @@ const number = (k, v) => v === null ? '-' : esc(fmt(v, NUMBERS[k].digits));
 const option = (value, name, now) => `<option value="${esc(value)}"${value === now ? ' selected' : ''}>${esc(name)}</option>`;
 /* Other names for the search page; the other pages have those of SPEEDSYS */
 const NAMED = { memory: 'Memory', disk_index: 'Storage benchmark', storage: 'Storage Controller', drive: 'Storage' };
+/* Numbers in the style of the first language that the browser asks for, always with the digits 0 to 9 */
+function style(languages) {
+  const first = (languages || '').split(',')[0].split(';')[0].trim(); let region = 'en-US';
+  try { if (Intl.NumberFormat.supportedLocalesOf(first).length) region = first; } catch { /* not a language */ }
+  /* Old fonts don't have the narrow space */
+  return (v, n = 0) => v.toLocaleString(region, { minimumFractionDigits: n, maximumFractionDigits: n, numberingSystem: 'latn' }).replace(/\u202f/g, '\u00a0');
+}
+const VIEWS = { storage: 'Search with Storage', vga: 'Search with VGA' };
 export function search(a) {
-  const name = k => NAMED[k] || NUMBERS[k].name;
+  const written = style(a.language), view = a.view || 'storage', orders = ORDERS[view], vga = view === 'vga', name = k => NAMED[k] || orders[k].name;
   const words = (k, label) => `<p class="field"><label for="${k}">${esc(label)}</label> <input type="text" id="${k}" name="${k}" value="${esc(a.asked[k])}" size="30" maxlength="200"${a.known[k] ? ` list="${k}s"` : ''}></p>` +
     (a.known[k] ? `<datalist id="${k}s">${a.known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '');
-  const shown = ['cpu_index', 'memory', 'disk_index'];
+  const first = ['cpu_index', 'memory'], shown = vga ? Object.keys(VGA) : ['disk_index'];
   /* Linear read has no column, and is only offered as the order when a link from the charts asked for it */
-  if (a.by && a.by !== 'disk_read' && !shown.includes(a.by)) shown.push(a.by);
+  if (a.by && a.by !== 'disk_read' && ![...first, ...shown].includes(a.by)) shown.push(a.by);
   /* The clock at the end of a processor's name has its own column */
   const split = s => { const m = /^(.*\S) +(\d+) ?MHz$/i.exec(s || ''); return m ? [m[1], m[2]] : [s, '']; };
   /* Decimals only where a number has less than three digits without them */
   const decimals = v => v > 0 ? Math.max(0, 2 - Math.floor(Math.log10(+v.toPrecision(3)))) : 0;
-  const exact = v => { const n = decimals(v); return v === null ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: n, maximumFractionDigits: n }); };
-  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(r.bus || '')}</td><td>${esc(r.storage || '-')}</td><td>${esc(r.disk || '-')}</td><td>${esc(r.transfer || '')}</td>${shown.map(k => `<td align="right">${exact(r[k])}</td>`).join('')}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
-  return page(`Search - ${TITLE}`, `<div class="stack full"><h1>Search the results</h1>
-${box('Find', `<form method="get" action="/search" class="finder">${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
-<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(NUMBERS).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
+  const exact = v => { const n = decimals(v); return v === null || v === undefined ? '-' : esc(written(v, n)); };
+  /* A bus clock, such as PCI ~33.4 MHz */
+  const clock = s => (s || '').replace(/\d+(?:\.(\d+))?/, (v, part) => written(+v, part ? part.length : 0));
+  /* Long names are cut; the whole one shows up under the mouse */
+  const cut = s => s && s.length > 24 ? `<td title="${esc(s)}">${esc(s.slice(0, 24).trim())}</td>` : `<td>${esc(s || '-')}</td>`;
+  const size = kb => kb === null || kb === undefined ? '-' : kb < 1024 ? `${kb} KB` : `${Math.floor(kb / 1024)} MB`;
+  const own = r => vga ? `<td>${esc(r.video || '-')}</td><td align="right">${size(r.vga_kb)}</td>` : `${cut(r.storage)}${cut(r.disk)}<td>${esc(r.transfer || '')}</td>`;
+  const value = (r, k) => exact(VGA[k] && r[k] ? r[k] / 1024 : r[k]);
+  /* In two lines, so that the heading doesn't make a column wider than its numbers */
+  const head = k => VGA[k] ? `${VGA[k].name.replace(' memory', '')}<br>${VGA[k].unit}` : esc(name(k) + (orders[k].unit ? `${NAMED[k] ? '' : ','} ${orders[k].unit}` : '')).replace(' ', '<br>');
+  const heads = all => all.map(k => `<th align="right">${head(k)}</th>`).join(''), values = (r, all) => all.map(k => `<td align="right">${value(r, k)}</td>`).join('');
+  /* The same search on the other screen */
+  const other = v => query({ view: v === 'vga' ? v : '', ...a.asked, sort: a.by && ORDERS[v][a.by] ? a.by : '', checked: a.checked ? '1' : '', emulated: a.emulated });
+  const rows = a.results.map(r => [r, ...split(r.title)]).map(([r, title, mhz]) => `<tr><td><a href="/r/${r.id}">${esc(title || 'Unknown processor')}</a>${marked(r)}</td><td align="right">${mhz}</td><td>${esc(r.chipset || '-').replace(/,(?=\S)/g, ',<wbr>')}</td><td>${esc(clock(r.bus))}</td>${values(r, first)}${own(r)}${values(r, shown)}<td>${esc(day(r.created))}${['report', 'picture'].includes(r.source) ? '<br>not verified' : ''}</td></tr>`).join('\n');
+  return page(`Search - ${TITLE}`, `<div class="stack full"><div><h1>Search the results</h1>
+<p class="tabs">${Object.entries(VIEWS).map(([v, text]) => v === view ? `<b>${text}</b>` : `<a href="/search${other(v) && `?${other(v)}`}">${text}</a>`).join(' ')}</p></div>
+${box('Find', `<form method="get" action="/search" class="finder">${vga ? field('view', 'vga') : ''}${words('q', 'Any words, or a Retro Web address')}${Object.entries(TEXTS).map(([k, v]) => words(k, NAMED[k] || v)).join('\n')}
+<p class="field"><label for="sort">Order</label> <select id="sort" name="sort">${option('', 'Newest first', a.by)}${Object.entries(orders).filter(([k]) => k !== 'disk_read' || a.by === k).map(([k, v]) => option(k, `${name(k)}, ${v.lower ? 'shortest' : 'fastest'} first`, a.by)).join('')}</select></p>
 <p class="field"><button class="main">Search</button></p></form>`)}
-${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? NUMBERS[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${fmt(a.count)} results` : a.count === 1 ? '1 result' : `${fmt(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus</th><th>${NAMED.storage}</th><th>${NAMED.drive}</th><th>Estimated Transfer</th>${shown.map(k => `<th align="right">${esc(name(k))}${NUMBERS[k].unit ? `${NAMED[k] ? '' : ','} ${NUMBERS[k].unit}` : ''}</th>`).join('')}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
+${box(`${a.count > FOUND ? `The ${FOUND} ${a.by ? orders[a.by].lower ? 'shortest' : 'fastest' : 'newest'} of ${written(a.count)} results` : a.count === 1 ? '1 result' : `${written(a.count)} results`}${a.emulated === 'no' ? ', without emulated ones' : ''}`, rows ? `<div class="scroll left found${vga ? ' vga' : ''}"><table><thead><tr><th>Processor</th><th align="right">MHz</th><th>Chipset</th><th>Bus</th>${heads(first)}${vga ? '<th>Video Card</th><th align="right">Video<br>memory</th>' : `<th>${NAMED.storage.replace(' ', '<br>')}</th><th>${NAMED.drive}</th><th>Estimated<br>Transfer</th>`}${heads(shown)}<th>Reported</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>Nothing was found. Try fewer or shorter words, for example only 82C495.</p>')}</div>`, 200, false);
 }
 
 export function charts(a) {

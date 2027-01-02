@@ -68,6 +68,7 @@ export function environment(data, ADMIN_PASSWORD, more) {
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'cpu_class')) db.exec(readFileSync(at('src/similar.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(results)').all().some(c => c.name === 'mhz')) db.exec(readFileSync(at('src/clock.sql'), 'utf8'));
   if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'transfer')) db.exec(readFileSync(at('src/bus.sql'), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(facts)').all().some(c => c.name === 'vga_kb')) db.exec(readFileSync(at('src/vga.sql'), 'utf8'));
   return { DB: database(db), ASSETS, SAVE_LIMIT: limiter(20), ADMIN_LIMIT: limiter(60), LOGIN_LIMIT: limiter(10), ADMIN_PASSWORD, ...more };
 }
 async function answer(req, res, env) {

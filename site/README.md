@@ -71,7 +71,8 @@ one in chats that make previews. `src/picture.js` draws them for each request; b
 
 `/search` finds results by processor, chipset, drive controller, drive, mainboard, video card or any words, and shows
 the newest 100, or the 100 fastest when sorted by a number (`FOUND` in `src/search.js`);
-`/charts` shows the averages. Both are the same in every browser. They use the table `facts`, which `src/search.js` fills from the
+`view=vga` is the second screen, with the video card, its memory and the speeds of writing to it in place of the storage;
+the numbers have the decimal and thousands separators of the browser's language; `/charts` shows the averages. Neither page needs JavaScript. They use the table `facts`, which `src/search.js` fills from the
 codes, also for results saved before; add 1 to its `VERSION` when `factsOf()` or a list of names changes. Tests under Windows or in V86 mode
 are found, but not compared with. A code says which PCI device the boot drive is on, and `public/controllers.js` has its name. Codes of 4.80 beta 1 from before
 2026-12-29 18:22 don't; for them the search has a controller only if the drive is IDE and the board has one IDE controller. The others
@@ -204,6 +205,7 @@ or in PowerShell without Node.js:
 | `src/schema.sql` | The database |
 | `src/emulator.sql` | The columns for emulators, for a database from before 2026-12-30; to run once |
 | `src/similar.sql` | The columns that tell what is similar, for a database from before the comparison used them; to run once |
+| `src/vga.sql` | The columns for the search with VGA; to run once |
 | `src/clock.sql` | The column for a corrected clock; to run once |
 | `src/bus.sql` | The columns with the bus clock and the estimated transfer that the search shows; to run once |
 | `src/links.sql`, `src/links.js`, `public/links.js` | Links to The Retro Web: the table for a database from before them (to run once), the server part, the rules |
@@ -233,6 +235,7 @@ Done on 2026-12-29. After a change: the tests, then `npx wrangler deploy`; if `s
     npx wrangler d1 execute speedsys --remote --file src/similar.sql
     npx wrangler d1 execute speedsys --remote --file src/bus.sql
     npx wrangler d1 execute speedsys --remote --file src/clock.sql
+    npx wrangler d1 execute speedsys --remote --file src/vga.sql
     npx wrangler d1 execute speedsys --remote --file src/links.sql
 
 It needs a free Cloudflare account and Node.js. A portable Node.js is in `node/` (not in git); in

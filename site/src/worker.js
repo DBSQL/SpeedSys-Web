@@ -9,7 +9,7 @@
  *   GET  /r/ID.png          its picture for message boards; /r/ID-small.png is a banner. See picture.js
  *   GET  /u/NAME            everything sent under a name; ?page=1 for older ones
  *   GET  /find?name=        to /u/NAME
- *   GET  /search?q=&cpu=&chipset=&storage=&drive=&board=&video=&sort=&checked=1    the newest 100, see search.js; checked= and emulated= have no field on the page
+ *   GET  /search?q=&cpu=&chipset=&storage=&drive=&board=&video=&sort=&view=vga&checked=1    the newest 100, see search.js; checked= and emulated= have no field on the page
  *   GET  /charts?what=&by=  averages for each processor, drive and so on
  *                           all three: emulated= for emulated ones, search takes no or only, the others 1 to include them
  *   POST /show, /save, /name    the forms, with code=, code=, id= and name=. /show also takes a file, report=
@@ -117,7 +117,7 @@ async function route(request, env, url) {
   if (path.startsWith('/api/names/')) return json(await byName(env, path.slice(11), url.searchParams.get('page')));
   if (path.startsWith('/api/')) throw new Refused(404, 'There is nothing here.');
   if (path === '/') return plain.home();
-  if (path === '/search') return plain.search(await search(env, url.searchParams, decoded));
+  if (path === '/search') return plain.search({ ...await search(env, url.searchParams, decoded), language: request.headers.get('Accept-Language') });
   if (path === '/charts') return plain.charts(await charts(env, url.searchParams, decoded));
   if (path === '/find') return go('/u/' + encodeURIComponent((url.searchParams.get('name') || '').trim() || '-'));
   const drawn = /^\/r\/([0-9a-z]{8})(-small)?\.png$/.exec(path);

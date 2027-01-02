@@ -4,7 +4,7 @@ import { judged, tag } from '../public/emulator.js';
 import { PARTS, anyPath } from '../public/links.js';
 import { average, controller, mb, module, pciControllers, storage, transfer, videoCard } from '../public/text.js';
 
-const VERSION = 6;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
+const VERSION = 7;        /* add 1 when factsOf() or a list of names changes: then every result is read again */
 const AT_ONCE = 40;       /* old results read again with one request */
 const SAMPLE = 2000;      /* the newest results that others are compared with */
 export const FOUND = 100; /* the most results that a search shows */
@@ -18,6 +18,11 @@ export const NUMBERS = {
   disk_buffer: { name: 'Buffered read', unit: 'KB/s', digits: 0, like: 'drive', same: ['drive', 'storage'] },
   disk_access: { name: 'Random access', unit: 'ms', digits: 2, lower: true, like: 'drive', same: ['drive', 'storage'] },
 };
+
+/* Only in the search with VGA: writing to video memory */
+export const VGA = { vga_13h: { name: 'Mode 13h', unit: 'MB/s' }, vga_x: { name: 'Mode X', unit: 'MB/s' }, vga_101h: { name: 'Mode 101h', unit: 'MB/s' }, vga_vesa: { name: 'VESA memory', unit: 'MB/s' } };
+/* By what each of the two search screens can be sorted */
+export const ORDERS = { storage: NUMBERS, vga: { cpu_index: NUMBERS.cpu_index, memory: NUMBERS.memory, ...VGA } };
 
 /* Codes have only capitals, and reports write (tm) and (r) */
 const plain = s => (s || '').replace(/\((tm|r|c)\)/gi, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -55,7 +60,7 @@ function ofTested(r) {
 }
 
 export function factsOf(r) {
-  const c = r.cpu, d = r.disk, m = r.memory;
+  const c = r.cpu, d = r.disk, m = r.memory, v = r.videoMemory || null, w = r.video || null;
   const some = v => v > 0 && Number.isFinite(v) ? v : null;
   const f = {
     cpu: plain(c.name) + (c.name && c.mhz ? ` ${c.mhz} MHZ` : ''), chipset: plain(r.chipset), board: plain(r.board), video: plain(videoCard(r)), drive: d ? plain(d.model) : '',
@@ -63,6 +68,7 @@ export function factsOf(r) {
     cpu_index: some(c.benchmark), memory: m ? some(average(m, s => s.memory)) : null, disk_index: d && some(d.index), disk_read: d && some(d.read.average), disk_buffer: d && some(d.bufferedRead), disk_access: d && some(d.randomAccessMs),
     cpu_class: classOf(c), cpu_mhz: some(c.mhz), disk_flash: d ? flashOf(d) : null, disk_mb: d && some(d.sizeMB),
     bus: r.pciBus ? `PCI ${mhz(r.pciBus)}` : r.isa.mhz ? `ISA ${mhz(r.isa)}` : '', transfer: transfer(r),
+    vga_kb: v && some(v.kb), vga_vesa: v && some(v.kbs), vga_13h: w && some(w.mode13h), vga_x: w && some(w.modeX), vga_101h: w && some(w.mode101h),
     odd: r.windows || r.v86 ? 1 : 0,
     emulator: r.emulator ? r.emulator.certain ? r.emulator.name || 'unknown' : '?' : null,
   };
@@ -70,7 +76,7 @@ export function factsOf(r) {
   return f;
 }
 
-const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'bus', 'transfer', 'odd', 'emulator', 'words'];
+const COLUMNS = [...Object.keys(TEXTS), ...Object.keys(NUMBERS), 'cpu_class', 'cpu_mhz', 'disk_flash', 'disk_mb', 'bus', 'transfer', 'vga_kb', ...Object.keys(VGA), 'odd', 'emulator', 'words'];
 /* Not marked as emulated, by anybody; the same rule as judged() */
 const UNMARKED = '(r.ruling IS 0 OR r.ruling IS NULL AND r.said = 0 AND f.emulator IS NULL)';
 /* The tag for a line of a list: r needs emulator from facts, said and ruling */
@@ -106,18 +112,18 @@ export async function search(env, params, decode) {
       where.push(other ? `(${here} OR EXISTS (SELECT 1 FROM links l WHERE l.id = r.id${named} AND instr(l.name, ?) > 0))` : here); values.push(w, ...(other ? [other] : []));
     }
   }
-  const by = Object.hasOwn(NUMBERS, params.get('sort') || '') ? params.get('sort') : '';
+  const view = params.get('view') === 'vga' ? 'vga' : 'storage', by = Object.hasOwn(ORDERS[view], params.get('sort') || '') ? params.get('sort') : '';
   if (by) where.push(`f.${by} IS NOT NULL`);
   const checked = params.get('checked') === '1';
   if (checked) where.push("r.source NOT IN ('report', 'picture')");
   const emulated = ['no', 'only'].includes(params.get('emulated')) ? params.get('emulated') : '';
   if (emulated) where.push(emulated === 'no' ? UNMARKED : `NOT ${UNMARKED}`);
   const from = `FROM results r JOIN facts f ON f.id = r.id WHERE ${where.join(' AND ')}`;
-  const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, r.said, r.ruling, f.* ${from} ORDER BY ${by ? `f.${by} ${NUMBERS[by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ?`).bind(...values, FOUND).all();
+  const { results } = await env.DB.prepare(`SELECT r.id, r.cpu AS title, r.drive AS disk, r.created, r.source, r.said, r.ruling, f.* ${from} ORDER BY ${by ? `f.${by} ${ORDERS[view][by].lower ? 'ASC' : 'DESC'}, ` : ''}r.created DESC, r.id LIMIT ?`).bind(...values, FOUND).all();
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...values).first();
   const known = {};
   for (const k of Object.keys(TEXTS)) known[k] = (await env.DB.prepare(`SELECT f.${k} AS v FROM facts f JOIN results r ON r.id = f.id WHERE r.hidden = 0 AND f.${k} <> '' GROUP BY f.${k} ORDER BY COUNT(*) DESC LIMIT 100`).all()).results.map(x => x.v);
-  return { asked, by, checked, emulated, count: n, results: results.map(r => ({ ...r, tag: tagOf(r) })), known };
+  return { asked, view, by, checked, emulated, count: n, results: results.map(r => ({ ...r, tag: tagOf(r) })), known };
 }
 
 /* The averages of a number for each processor, drive and so on. Not of tests under Windows or in V86 mode,

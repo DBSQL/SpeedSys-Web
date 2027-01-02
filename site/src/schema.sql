@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS facts (
   disk_mb REAL,
   bus TEXT,                           -- the clock of PCI, else of ISA, to show it: 'PCI 33.3 MHz'; '' if not known
   transfer TEXT,                      -- how an IDE drive was probably read: 'PIO', 'UDMA 4' ...; '' if not known
+  vga_kb REAL,                        -- the size of the video memory, then the speeds of writing to it in KB/s
+  vga_13h REAL, vga_x REAL, vga_101h REAL, vga_vesa REAL,
   words    TEXT                       -- everything that can be searched
 );
 -- Links from the parts of a result to The Retro Web, set by its owner; see src/links.js

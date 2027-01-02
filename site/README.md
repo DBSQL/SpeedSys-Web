@@ -85,6 +85,7 @@ from outside. Links that other results have for a part of the same or a similar 
 Only the path of an address is kept, in the table `links`; the site never reads anything from The Retro Web. The name
 in the address of a mainboard is shown where the PC didn't tell it, as "says the submitter", and the search finds it.
 The address of a page, pasted into the search, finds all results with a link to it.
+A storage controller or video card can be set to "Integrated" in place of a link.
 The admin page can remove the links of a result. The rules are in `public/links.js`, the database part in `src/links.js`.
 
 ## Emulators and virtual machines

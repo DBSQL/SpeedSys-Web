@@ -1,6 +1,6 @@
 /* The page to remove results: /admin, any user name, password ADMIN_PASSWORD.
  * Hide keeps the code, so that sending it again does not bring it back. */
-import { address } from '../public/links.js';
+import { INTEGRATED, address } from '../public/links.js';
 import { secure } from './common.js';
 import { forget } from './login.js';
 import { catchUp, tagOf } from './search.js';
@@ -77,7 +77,7 @@ export async function admin(request, env, url, who, decode) {
 <td><a href="${['report', 'picture'].includes(r.source) ? `/r/${esc(r.id)}` : `/#${esc(r.code)}`}">${esc(r.cpu || 'unknown')}</a></td><td>${esc(r.drive || '-')}</td>
 <td>${r.name ? `<a href="/admin?name=${esc(encodeURIComponent(r.name_key))}">${esc(r.name)}</a>${r.owner ? ' (login)' : ''}` : r.claim ? `${esc(r.claim)} (not confirmed)` : '-'}</td>
 <td>${esc(r.ip || '-')}</td><td class="ua">${esc(r.browser || '-')}</td>
-<td>${r.source === 'dos' ? 'W key' : ['report', 'picture'].includes(r.source) ? r.source : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td><td>${r.links ? r.links.split(' ').map(x => `<a href="${esc(address(x))}">${esc(x)}</a>`).join('<br>') : '-'}</td>
+<td>${r.source === 'dos' ? 'W key' : ['report', 'picture'].includes(r.source) ? r.source : 'web'}</td><td>${esc(r.sends)}</td><td>${r.hidden ? 'hidden' : 'public'}</td><td>${esc(tagOf(r) || '-')}<br><small>found: ${esc(r.emulator === '?' ? 'possible' : r.emulator || 'nothing')}, sender: ${r.said ? 'yes' : 'no'}${r.ruling === null ? '' : ', set here'}</small></td><td>${r.links ? r.links.split(' ').map(x => x === INTEGRATED ? 'integrated' : `<a href="${esc(address(x))}">${esc(x)}</a>`).join('<br>') : '-'}</td>
 <td><form method="post" action="${esc(here(page))}"><input type="hidden" name="id" value="${esc(r.id)}">
 ${r.hidden ? button(r, 'show', 'Show again') + button(r, 'delete', 'Delete for good') : button(r, 'hide', 'Hide')}${r.name || r.claim ? button(r, 'unname', 'Remove the name') : ''}${r.owner ? button(r, 'forget', 'Delete the login') : ''}${r.ruling === 1 ? '' : button(r, 'emulated', 'Mark as emulated')}${r.ruling === 0 ? '' : button(r, 'unmark', 'No emulator tag')}${r.ruling === null ? '' : button(r, 'asfound', 'Tag as found')}${r.links ? button(r, 'unlink', 'Remove the links') : ''}</form></td></tr>`).join('');
   return html(`<h1>${sender ? `Results of ${esc(sender)}` : 'Saved results'}</h1>

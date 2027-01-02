@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS facts (
 CREATE TABLE IF NOT EXISTS links (
   id      TEXT NOT NULL,              -- results.id
   part    TEXT NOT NULL,              -- board, chipset, storage or video
-  path    TEXT NOT NULL,              -- after https://theretroweb.com; '' if the owner said no to a suggestion
+  path    TEXT NOT NULL,              -- after https://theretroweb.com; /integrated for one on the mainboard; '' if the owner said no to a suggestion
   name    TEXT NOT NULL,              -- the name in the path in capitals, to search for it, or ''
   created INTEGER NOT NULL,
   PRIMARY KEY (id, part)

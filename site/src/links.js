@@ -1,5 +1,5 @@
 /* The links to The Retro Web in the database; the rules are in ../public/links.js */
-import { PARTS, alike, nameOf, pathOf } from '../public/links.js';
+import { INTEGRATED, PARTS, alike, nameOf, pathOf } from '../public/links.js';
 import { Refused } from './common.js';
 import { factsOf } from './search.js';
 
@@ -15,7 +15,7 @@ async function offers(env, id, r, part, text, chipset, decode) {
     const { results } = await env.DB.prepare(`SELECT l.path, l.name, f.${part} AS text, COUNT(*) AS n ${from} GROUP BY l.path, f.${part} ORDER BY n DESC, MAX(l.created) DESC LIMIT 1000`).bind(id, part).all();
     for (const x of results) {
       if (x.text === text) { add(x.path, '', 10 + x.n); continue; }
-      const byText = alike(text, x.text), points = Math.max(byText, alike(text, x.name));
+      const byText = alike(text, x.text), points = x.path === INTEGRATED ? 0 : Math.max(byText, alike(text, x.name));   /* a similar one can be on a card */
       if (points) add(x.path, byText ? `linked for ${x.text}` : 'similar name', points);
     }
   } else if (part === 'board' && r.biosDate) {
@@ -47,12 +47,15 @@ export async function partsOf(env, id, r, mine, decode) {
   return all;
 }
 
-/* f: part, and link with an address, or do with remove or no (it is none of those offered) */
+/* f: part, and link with an address, or do with integrated, remove or no (it is none of those offered) */
 export async function setLink(env, id, f) {
   const part = f.get('part') || '', what = f.get('do');
   if (!Object.hasOwn(PARTS, part)) throw new Refused(400, 'There is no such part.');
   if (what === 'remove') return env.DB.prepare('DELETE FROM links WHERE id = ? AND part = ?').bind(id, part).run();
   let path = '';
-  if (what !== 'no') try { path = pathOf(f.get('link') || '', part); } catch (e) { throw new Refused(400, e.message); }
+  if (what === 'integrated') {
+    if (!PARTS[part].onBoard) throw new Refused(400, 'This part can not be integrated.');
+    path = INTEGRATED;
+  } else if (what !== 'no') try { path = pathOf(f.get('link') || '', part); } catch (e) { throw new Refused(400, e.message); }
   await env.DB.prepare('INSERT OR REPLACE INTO links (id, part, path, name, created) VALUES (?, ?, ?, ?, ?)').bind(id, part, path, nameOf(path), Date.now()).run();
 }

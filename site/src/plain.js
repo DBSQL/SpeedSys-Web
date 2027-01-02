@@ -4,7 +4,7 @@
 import { FOUND, NUMBERS, TEXTS } from './search.js';
 import { WIDE, labels } from '../public/marks.js';
 import { ASK_EMULATED, suspected } from '../public/emulator.js';
-import { HOW, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from '../public/links.js';
+import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from '../public/links.js';
 import { ASK_NAME, ASK_OLD, ASK_PRIVATE, NOTICE, OWNED, UNCHECKED, WAITING, boardCode, day, fmt, savedOn, sentWith, views } from '../public/view.js';
 
 /* Finished HTML; everything else is text and gets escaped */
@@ -90,9 +90,9 @@ function sender(a, isSecure, me) {
 /* The links to The Retro Web; for the owner also the forms to set them */
 function parts(a) {
   if (!a.parts.length) return '';
-  const form = (p, more) => `<form method="post" action="/link">${field('id', a.id)}${field('part', p.part)}${more}</form>`, to = path => `<a href="${esc(onWeb(path))}">${esc(textFor(path))}</a>`;
-  return `<h2>Parts on The Retro Web</h2>\n${a.mine ? `<p>${esc(HOW)}</p>\n` : ''}<table border="0" cellpadding="2" cellspacing="0">${a.parts.map(p => `<tr><td align="left" valign="top">${esc(PARTS[p.part].name)}&nbsp;&nbsp;</td><td align="left">${p.path ? `${to(p.path)} - <a href="${esc(withIt(p.path))}">${WITH}</a>` + (a.mine ? form(p, field('do', 'remove') + button('Remove')) : '')
-    : `${esc(p.text || 'Unknown')}${p.offers.length ? `<br>Is it one of these?${p.offers.map(x => form(p, `${to(x.path)}${x.why ? ` (${esc(x.why)})` : ''} ${field('link', onWeb(x.path))}${button('Yes')}`)).join('')}${form(p, field('do', 'no') + button('None of these'))}` : ''}${form(p, `${p.find ? `<a href="${esc(findOn(p))}">Find it</a> ` : ''}<input type="text" name="link" size="40" maxlength="300"> ${button('Add link')}`)}`}</td></tr>`).join('\n')}</table>\n`;
+  const form = (p, more) => `<form method="post" action="/link">${field('id', a.id)}${field('part', p.part)}${more}</form>`, to = path => path === INTEGRATED ? esc(textFor(path)) : `<a href="${esc(onWeb(path))}">${esc(textFor(path))}</a>`;
+  return `<h2>Parts on The Retro Web</h2>\n${a.mine ? `<p>${esc(HOW)}</p>\n` : ''}<table border="0" cellpadding="2" cellspacing="0">${a.parts.map(p => `<tr><td align="left" valign="top">${esc(PARTS[p.part].name)}&nbsp;&nbsp;</td><td align="left">${p.path ? `${to(p.path)}${p.path === INTEGRATED ? '' : ` - <a href="${esc(withIt(p.path))}">${WITH}</a>`}` + (a.mine ? form(p, field('do', 'remove') + button('Remove')) : '')
+    : `${esc(p.text || 'Unknown')}${p.offers.length ? `<br>Is it one of these?${p.offers.map(x => form(p, `${to(x.path)}${x.why ? ` (${esc(x.why)})` : ''} ${x.path === INTEGRATED ? field('do', 'integrated') : field('link', onWeb(x.path))}${button('Yes')}`)).join('')}${form(p, field('do', 'no') + button('None of these'))}` : ''}${form(p, `${p.find ? `<a href="${esc(findOn(p))}">Find it</a> ` : ''}<input type="text" name="link" size="40" maxlength="300"> ${button('Add link')}`)}${PARTS[p.part].onBoard ? form(p, field('do', 'integrated') + button('Integrated')) : ''}`}</td></tr>`).join('\n')}</table>\n`;
 }
 /* With the picture that chats and message boards show for a link */
 export function saved(a, r, isSecure, me, host) {

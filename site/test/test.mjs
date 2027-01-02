@@ -540,6 +540,22 @@ group('links to The Retro Web', async () => {
 
   const ids = async q => [...new Set((await go('/search?' + q)).text.match(/\/r\/\w{8}/g) || [])].map(x => x.slice(3)).sort().join();
   ok('search by the name in a link', await ids('q=i486sv2gx4') === one && await ids('board=ASUS+VL/I486SV2GX4') === one && await ids('video=i486sv2gx4') === '' && await ids('board=i486sv2gx4&q=nothing') === '' && (await ids('chipset=85c471')).split(',').length === 4, await ids('q=i486sv2gx4'));
+  /* on the mainboard, without a page */
+  const [v1, v2, v3] = [await save(11, bob, 'V'), await save(12, bob, 'V'), await save(13, bob, 'V')], on = { do: 'integrated' };
+  await env.DB.prepare("UPDATE facts SET video = 'ATI RAGE128' WHERE id = ?").bind(v1).run();
+  ok('integrated: only storage and video', (await set(v1, 'board', '', bob, on)).status === 400 && (await set(v1, 'chipset', '', bob, on)).status === 400 && (await set(v1, 'video', '', ann, on)).status === 403 && (await set(v1, 'video', '', bob, on)).parts[3].path === '/integrated');
+  t = (await go('/r/' + v1)).text; ok('integrated: shown without a link', t.includes('Integrated on the mainboard') && !/href="[^"]*integrated/i.test(t) && Object.keys(await of(v1)).join() === 'video', t.slice(900, 3500));
+  ok('integrated: found', await ids('q=integrated') === v1 && await ids('video=integrated') === v1 && await ids('storage=integrated') === '');
+  t = (await go('/r/' + v2, undefined, bob)).text; ok('integrated: a button for two parts', t.split('value="Integrated"').length === 3);
+  ok('integrated: on the simple page', (await go('/link', form({ id: v2, part: 'storage', do: 'integrated' }), bob)).to === '/r/' + v2 && (await of(v2)).storage.path === '/integrated');
+  ok('integrated: not by pasting it', (await set(v3, 'video', 'https://theretroweb.com/integrated', bob)).status === 400);
+  t = (await go('/admin', undefined, '', { Authorization: 'Basic ' + btoa('x:test-only') })).text; ok('integrated: admin', t.includes('<td>integrated</td>'));
+  /* offered for the same name, not for a similar one */
+  const { partsOf } = await import('../src/links.js'), card = async video => { const r = (await import('../../web/speedsys-code.js')).default.decode(codes['e_86box.txt']); const { factsOf } = await import('../src/search.js'); r.videoPci = null; r.videoCard = video; return [factsOf(r).video, (await partsOf(env, 'none', r, true)).find(x => x.part === 'video').offers]; };
+  const [n1, o1] = await card('ATI RAGE128'), [n2, o2] = await card('ATI RAGE128X');
+  ok('integrated: offered for the same name only', n1 === 'ATI RAGE128' && n2 === 'ATI RAGE128X' && o1.length === 1 && o1[0].path === '/integrated' && o2.length === 0, JSON.stringify([n1, o1, n2, o2]));
+  for (const id of [v1, v2, v3]) { await env.DB.prepare('DELETE FROM links WHERE id = ?').bind(id).run(); await env.DB.prepare('UPDATE results SET hidden = 1 WHERE id = ?').bind(id).run(); }
+
   /* names that are alike, and others that only look so */
   const same = (a, b) => alike(a, b) > 0 && alike(b, a) > 0, other2 = (a, b) => alike(a, b) === 0 && alike(b, a) === 0;
   for (const [a, b] of [['ASUS A7V333', 'ASUS A7V333-X REV 1.02'], ['INTEL 82430VX (TRITON II)', 'INTEL 82430TX (MOBILE TRITON II)'], ['PROMISE PDC20775 SATAII150 TX2PLUS', 'PROMISE PDC20775 SATAII150 TX2PLUS / VIA VT82XXXX EIDE'], ['ATI RADEON 7000/ RADEON VE GUI+3D ACCELERATOR', 'ATI RADEON 7000'], ['PCI 197B:2368', 'JMICRON 197B:2368'], ['VIA KT266/A,KT333', 'VIA KT333']]) ok(`alike: ${a} | ${b}`, same(a, b), alike(a, b));

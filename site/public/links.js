@@ -4,9 +4,11 @@ const SITE = 'https://theretroweb.com';
 export const PARTS = {
   board: { name: 'Mainboard', kinds: ['motherboards'] },
   chipset: { name: 'Chipset', kinds: ['chipsets', 'chips'] },
-  storage: { name: 'Storage Controller', kinds: ['expansioncards', 'chips', 'chipsets'] },
-  video: { name: 'Video card', kinds: ['expansioncards', 'chips'] },
+  storage: { name: 'Storage Controller', kinds: ['expansioncards', 'chips', 'chipsets'], onBoard: true },
+  video: { name: 'Video card', kinds: ['expansioncards', 'chips'], onBoard: true },
 };
+/* In place of a path, for a part that is on the mainboard and has no page of its own */
+export const INTEGRATED = '/integrated';
 export const HOW = 'Find the page of each part on The Retro Web, then paste its address here. Everybody sees these links.';
 export const BAD = { empty: 'Paste the address of a page first.', site: 'This is not the address of a page on theretroweb.com.' };
 
@@ -28,9 +30,9 @@ export const address = path => SITE + path;
 /* All results with a link to this page */
 export const WITH = 'Results with it', withIt = path => `/search?q=${encodeURIComponent(address(path))}`;
 /* The name in the address, or '' if there is only a number */
-export const nameOf = path => { const m = /\/s\/(.+)$/.exec(path); return m ? m[1].replace(/[-_]+/g, ' ').trim().toUpperCase() : ''; };
+export const nameOf = path => { if (path === INTEGRATED) return 'INTEGRATED'; const m = /\/s\/(.+)$/.exec(path); return m ? m[1].replace(/[-_]+/g, ' ').trim().toUpperCase() : ''; };
 const ONE = { motherboards: 'mainboard', chipsets: 'chipset', chips: 'chip', expansioncards: 'card' };
-export const textFor = path => nameOf(path) || `${ONE[path.split('/')[1]] || 'page'} ${path.split('/').pop()} on The Retro Web`;
+export const textFor = path => path === INTEGRATED ? 'Integrated on the mainboard' : nameOf(path) || `${ONE[path.split('/')[1]] || 'page'} ${path.split('/').pop()} on The Retro Web`;
 
 /* How much two names have in common, from 0. It needs a model: a word with digits that is the same, or nearly the
  * same and then of the same maker (82430VX and 82430TX, A7V333 and A7V333-X). PCI IDs are the same or not. */

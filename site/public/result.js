@@ -8,7 +8,7 @@ import { bar, el, lineChart } from './chart.js';
 import { compare } from './compare.js';
 import { ASK_EMULATED, judged, suspected } from './emulator.js';
 import { fromColors, fromPicture, isPcx, unpack } from './pcx.js';
-import { HOW, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from './links.js';
+import { HOW, INTEGRATED, PARTS, WITH, withIt, address as onWeb, search as findOn, textFor } from './links.js';
 import { screen } from './screen.js';
 import { report } from './text.js';
 import { clean, codeIn, isReport, parse, textOf, trouble } from './report.js';
@@ -141,7 +141,7 @@ function claim(id, me, ask, typed, label) {
  * the address pasted. What somebody already gave the same part only needs a yes. */
 function parts(id, a) {
   const box = el('div', { className: 'parts' });
-  const out = (path, text) => el('a', { href: onWeb(path), target: '_blank', rel: 'noopener' }, text);
+  const out = (path, text) => path === INTEGRATED ? text : el('a', { href: onWeb(path), target: '_blank', rel: 'noopener' }, text);
   const draw = all => {
     box.hidden = !all.length;
     /* Those without a link are folded up, but stay open while the owner is busy with them */
@@ -161,12 +161,12 @@ function parts(id, a) {
     };
     const act = (text, what) => { const b = el('button', { type: 'button', className: 'quiet', ariaLabel: `${text}: ${name}` }, text); b.onclick = () => send(what, b); return b; };
     const row = (...kids) => el('div', { className: 'part' }, el('span', { className: 'soft' }, name), el('div', {}, kids, bad));
-    if (p.path) return row(el('div', { className: 'ask' }, out(p.path, textFor(p.path)), el('a', { className: 'soft', href: withIt(p.path) }, WITH), a.mine && act('Remove', { do: 'remove' })));
+    if (p.path) return row(el('div', { className: 'ask' }, out(p.path, textFor(p.path)), p.path !== INTEGRATED && el('a', { className: 'soft', href: withIt(p.path) }, WITH), a.mine && act('Remove', { do: 'remove' })));
     const link = el('input', { type: 'url', maxLength: 300, spellcheck: false, placeholder: `theretroweb.com/${PARTS[p.part].kinds[0]}/...`, ariaLabel: `Address for the ${name.toLowerCase()}` }), add = el('button', { type: 'submit' }, 'Add Link');
-    const form = el('form', { className: 'ask', noValidate: true }, p.find && el('a', { className: 'button', href: findOn(p), target: '_blank', rel: 'noopener' }, 'Find it'), link, add);
+    const form = el('form', { className: 'ask', noValidate: true }, p.find && el('a', { className: 'button', href: findOn(p), target: '_blank', rel: 'noopener' }, 'Find it'), link, add, PARTS[p.part].onBoard && act('Integrated', { do: 'integrated' }));
     form.onsubmit = e => { e.preventDefault(); send({ link: link.value }, add); };
     return row(p.text || 'Unknown', p.offers.length > 0 && el('div', { className: 'offers' }, el('p', { className: 't-green' }, p.offers.length > 1 ? 'Is it one of these?' : 'Is it this one?'),
-      p.offers.map(x => el('div', { className: 'ask' }, act('Yes', { link: onWeb(x.path) }), el('span', {}, out(x.path, textFor(x.path)), x.why && el('span', { className: 'soft' }, ` (${x.why})`)))), act(p.offers.length > 1 ? 'None of these' : 'No', { do: 'no' })), form);
+      p.offers.map(x => el('div', { className: 'ask' }, act('Yes', x.path === INTEGRATED ? { do: 'integrated' } : { link: onWeb(x.path) }), el('span', {}, out(x.path, textFor(x.path)), x.why && el('span', { className: 'soft' }, ` (${x.why})`)))), act(p.offers.length > 1 ? 'None of these' : 'No', { do: 'no' })), form);
   };
   if (a.parts) draw(a.parts);
   else { box.hidden = true; if (a.mine) fetch(`/api/results/${id}`).then(async res => { if (res.ok) draw((await res.json()).parts); }).catch(() => { /* they are on the saved page */ }); }

@@ -149,14 +149,12 @@ export function views(kit) {
     const a = d.ata;
     if (!a) return null;
     const w = a.identify, top = bits => bits ? 31 - Math.clz32(bits) : -1;
-    const estimate = p => p === null ? null : [`PIO ${p}`, flag('estimate')];
     const pioMax = w[53] & 2 && w[64] & 3 ? (w[64] & 2 ? 4 : 3) : Math.min(w[51] >> 8, 2);
     const dma = (v, name) => v & 255 ? `${name} ${top(v & 255)}` + (v >> 8 & 255 ? ` (${top(v >> 8 & 255)} selected)` : '') : 'No';
-    const pio = (k, p) => { const e = estimate(p); return e && [k, ...e]; };
     return card('IDE interface', 6, list([
-      ['Register access', unit(a.registerNs, 'ns')], pio('Register speed', a.registerPio),
-      ['16-bit data word', a.data16Ns && `${fmt(a.data16Ns)} ns, ${fmt(a.data16KBs)} KB/s`], pio('16-bit data speed', a.dataPio),
-      ['32-bit data access', a.data32Ns && `${fmt(a.data32Ns)} ns, ${fmt(a.data32KBs)} KB/s`],
+      ['Register access', unit(a.registerNs, 'ns')],
+      ['Raw 16-bit PIO', a.data16Ns && `${fmt(a.data16Ns)} ns, ${fmt(a.data16KBs)} KB/s`],
+      ['Raw 32-bit PIO', a.data32Ns && `${fmt(a.data32Ns)} ns, ${fmt(a.data32KBs)} KB/s`],
       ['Time for a command', unit(a.commandUs && tenths(a.commandUs), 'µs', 1)],
     ]), el('h3', { className: 'sep' }, 'What the drive says it can do'), list([
       ['PIO', `up to PIO ${pioMax}`],

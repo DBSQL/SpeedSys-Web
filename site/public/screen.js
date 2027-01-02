@@ -120,9 +120,9 @@ export function screen(r, address = '', make = svg) {
       ['dgreen', 'Track-to-track seek', has(d.trackToTrackMs) && ms(d.trackToTrackMs)], ['blue', 'Random access time', has(d.randomAccessMs) && ms(d.randomAccessMs)],
       ['magenta', 'Buffered read speed', has(d.bufferedRead) && kbs(d.bufferedRead)], ['brown', 'Linear verify speed', d.verifyMeaningless ? 'not meaningful' : has(d.verify.average) && kbs(d.verify.average)],
       ['yellow', 'Linear read speed', has(d.read.average) && kbs(d.read.average)], ['lgray', 'Linear write speed', has(d.write.average) && kbs(d.write.average)]].filter(l => l[2]);
-    /* Below them how fast the interface is. The PIO modes are only in the report. A code without a data speed says that it did not work */
+    /* Below them how fast the interface is. A code without a data speed says that it did not work */
     const ata = k => (x.drive.find(l => l[0] === k) || [])[1], speed = v => v ? (/[\d.]+ [KM]B\/s/.exec(v) || ['NA'])[0] : r.more ? null : 'NA', regs = ata('ATA registers');
-    if (regs) [['ATA registers', regs.split(',')[0]], ['ATA commands', (/^[\d.]+ us/.exec(ata('ATA commands') || '') || [])[0]], ['ATA 16-bit raw', speed(ata('ATA 16-bit raw'))], ['ATA 32-bit raw', speed(ata('ATA 32-bit raw'))]]
+    if (regs) [['ATA registers', regs.split(',')[0]], ['ATA commands', (/^[\d.]+ us/.exec(ata('ATA commands') || '') || [])[0]], ['Raw 16-bit PIO', speed(ata('Raw 16-bit PIO'))], ['Raw 32-bit PIO', speed(ata('Raw 32-bit PIO'))]]
       .filter(l => l[1]).forEach(([k, v], i) => speeds(32 + (list.length + i) * 8, k, v, 'cyan'));
     list.forEach(([color, k, v], i) => speeds(32 + i * 8, k, v, color));
     if (graphs.length) { text(318, 261, 'Start of the drive'); text(618, 261, 'End   (KB/s)', 'white', true); } else text(318, 261, r.picture ? 'The graph could not be read' : 'A text report has no drive graph');

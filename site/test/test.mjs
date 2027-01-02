@@ -689,10 +689,10 @@ group('limit', async ({ dos }) => {
     for (const [k, v] of Object.entries(o.page || {})) ok(`${what}, page: ${k}`, page(r)[k] === v, page(r)[k]);
     for (const [k, v] of Object.entries(o.text || {})) ok(`${what}, report: ${k}`, line(r, k) === v, line(r, k));
     for (const [k, v] of Object.entries(o.screen || {})) ok(`${what}, screen: ${k}`, drawn(r)(k) === (v && ': ' + v), drawn(r)(k));
-    ok(`${what}: nothing odd`, !/undefined|null|NaN|\[object|not found, read|not measured|<PIO|slower than/.test(shown(r) + JSON.stringify(page(r))) && shown(r).split('\n').every(l => l.length <= 80), shown(r)); };
+    ok(`${what}: nothing odd`, !/undefined|null|NaN|\[object|not found, read|not measured|[~<]PIO|slower than/.test(shown(r) + JSON.stringify(page(r))) && shown(r).split('\n').every(l => l.length <= 80), shown(r)); };
   const no = undefined;
-  want('format 2', decode(format2()), { page: { 'ISA clock': '8.33 MHz', '8-bit ISA read': '825 ns', 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7608 KB/s', 'VGA X write': '7600 KB/s', 'VGA 101h write': '14.0 MB/s', 'Register speed': 'PIO 0 estimate' },
-    text: { 'ISA bus clock': '8.33 MHz (120 ns)', 'PCI bus clock': '33.33 MHz', 'AGP bus clock': '~66.67 MHz', 'VGA mode 13h': '7608 KB/s, 32 bits', 'VGA mode 101h': '14.0 MB/s, 32 bits', 'ATA registers': '2000 ns, ~PIO 0' },
+  want('format 2', decode(format2()), { page: { 'ISA clock': '8.33 MHz', '8-bit ISA read': '825 ns', 'PCI clock': '33.33 MHz', 'AGP clock': '~66.67 MHz', 'VGA 13h write': '7608 KB/s', 'VGA X write': '7600 KB/s', 'VGA 101h write': '14.0 MB/s', 'Register speed': undefined, '16-bit data speed': undefined, 'Register access': '2,000 ns' },
+    text: { 'ISA bus clock': '8.33 MHz (120 ns)', 'PCI bus clock': '33.33 MHz', 'AGP bus clock': '~66.67 MHz', 'VGA mode 13h': '7608 KB/s, 32 bits', 'VGA mode 101h': '14.0 MB/s, 32 bits', 'ATA registers': '2000 ns' },
     screen: { 'ISA/PCI/AGP': '8.33 / 33.33 / ~66.67 MHz', 'VGA mode 13h': '7608 KB/s', 'VGA mode X': '7600 KB/s', 'VGA mode 101h': '14.0 MB/s', 'ISA bus clock': null, 'PCI bus clock': null } });
   want('an LPC board', decode(format2({ isa: 0, isaRead: 0, agp: 0, agpGuess: 0, video: [120000, 0, 0] })), { page: { 'ISA clock': no, '8-bit ISA read': no, 'PCI clock': '33.33 MHz', 'AGP clock': no, 'VGA 13h write': '117.2 MB/s', 'VGA X write': no },
     text: { 'ISA bus clock': no, 'ISA 8-bit read': no, 'PCI bus clock': '33.33 MHz', 'AGP bus clock': no, 'VGA mode X': no }, screen: { 'PCI bus clock': '33.33 MHz', 'VGA mode 13h': '117.2 MB/s', 'VGA mode X': null, 'ISA bus clock': null } });
@@ -708,7 +708,14 @@ group('limit', async ({ dos }) => {
   want('a report with both units', both, { page: { 'VGA 13h write': '7609 KB/s', 'VGA 101h write': '14.0 MB/s' }, text: { 'VGA mode 13h': '6477 / 7194 / 7609 KB/s, 8/16/32 bits', 'VGA mode 101h': '6.3 / 12.6 / 14.0 MB/s, 8/16/32 bits' }, screen: { 'VGA mode 13h': '7609 KB/s', 'VGA mode X': '9999 KB/s', 'VGA mode 101h': '14.0 MB/s' } });
   want('the limit of KB/s', decode(format2({ video: [9999, 10000, 153600] })), { screen: { 'VGA mode 13h': '9999 KB/s', 'VGA mode X': '9.8 MB/s', 'VGA mode 101h': '150.0 MB/s' } });
   for (const how of ['not measured', 'not found']) want(`ISA ${how}`, with_(`ISA bus clock     : ${how}, read 825 ns\nMB Cache          : 256KB`), { page: { 'ISA clock': no, '8-bit ISA read': no }, text: { 'ISA bus clock': no, 'MB Cache': '256KB' }, screen: { 'ISA bus clock': null, 'MB Cache': '256KB' } });
-  want('an old PIO estimate', with_('ATA registers     : 1200 ns, <PIO 0'), { text: { 'ATA registers': '1200 ns, ~PIO 0' } });
+  /* PIO modes worked out from a time are never shown, what the drive says it can do is. The saved text stays as it was */
+  for (const [a, b, mode] of [['ATA 16-bit data', 'ATA 32-bit data', '<PIO 0'], ['ATA 16-bit raw', 'ATA 32-bit raw', '~PIO 2'], ['ATA 16-bit raw', 'ATA 32-bit raw', null], ['Raw 16-bit PIO', 'Raw 32-bit PIO', null]]) {
+    const pio = mode ? `, ${mode}` : '', r = with_(`ATA registers     : 1200 ns${pio}\n${a.padEnd(18)}: 216 ns${pio}, 9042 KB/s\n${b.padEnd(18)}: 240 ns, 15.9 MB/s`), what = `${a}, ${mode || 'no estimate'}`;
+    want(what, r, { text: { 'ATA registers': '1200 ns', 'Raw 16-bit PIO': '216 ns, 9042 KB/s', 'Raw 32-bit PIO': '240 ns, 15.9 MB/s', 'ATA 16-bit raw': no, 'ATA 16-bit data': no } });
+    let window = ''; screen(r, '', (tag, a, x) => { if (x) window += x; return { append() {} }; });
+    ok(`${what}: the window`, window.includes('ATA registers:1200nsRaw 16-bit PIO:9042KB/sRaw 32-bit PIO:15.9MB/s') && !/[~<]PIO/.test(window + JSON.stringify(r)), window); }
+  { const old = clean(report().replace('End of report', () => 'Additional Tests\n\nATA registers     : 1200 ns, <PIO 0\n\nEnd of report')); ok('an estimate: the saved text stays', old.includes('ATA registers : 1200 ns, <PIO 0') && clean(old) === old); }
+  ok('what the drive says it can do stays', /Maximum Transfer Mode *: PIO 4, DMA 2, UDMA 5/.test(shown(parse(clean(report())))) && /PIO 4/.test(shown(decode(format2()))) && /^up to PIO \d$/.test(page(decode(format2())).PIO), [shown(parse(clean(report()))), page(decode(format2())).PIO]);
   ok('the video card is found, speeds are not', factsOf(fresh).video === 'VIDEO M6' && factsOf(decode(format2())).video === '');
 
   const pic = (k, v) => split(k, v).map(l => l.join(' : ')).join(' | ');
@@ -729,9 +736,9 @@ group('limit', async ({ dos }) => {
   ok('format 2 run: the drive lines of code and report', JSON.stringify(notes(code).drive) === JSON.stringify(notes(text).drive), [notes(code).drive, notes(text).drive]);
 
   const window_ = r => { const l = []; screen(r, '', (tag, a, t) => { if (t && a.x >= 318 && /c-cyan/.test(a.class)) l.push(t); return { append() {} }; }); return l.join(''); };
-  const four = 'ATA registers:104nsATA commands:11.9usATA 16-bit raw:5486KB/sATA 32-bit raw:6565KB/s';
+  const four = 'ATA registers:104nsATA commands:11.9usRaw 16-bit PIO:5486KB/sRaw 32-bit PIO:6565KB/s';
   for (const [what, r] of Object.entries({ code, text, pic })) ok(`format 2 run, the drive's window: ${what}`, window_(r) === four, window_(r));
-  { const r = decode(codeIn(raw)); r.disk.ata.data32Ns = null; ok('the window: no 32-bit access', /32-bit raw:NA$/.test(window_(r)), window_(r)); r.disk.ata = null; ok('the window: no ATA drive', window_(r) === '', window_(r)); }
+  { const r = decode(codeIn(raw)); r.disk.ata.data32Ns = null; ok('the window: no 32-bit access', /32-bit PIO:NA$/.test(window_(r)), window_(r)); r.disk.ata = null; ok('the window: no ATA drive', window_(r) === '', window_(r)); }
   /* The values moved to the columns of the speeds above them, as later builds draw them: numbers end at 507, units start at 510 */
   { const image = unpack(new Uint8Array(readFileSync(at('pictures/format2.pcx')))), { px, w } = image;
     const move = (y, from, letters, to) => { for (let j = y; j < y + 8; j++) for (let x = letters * 6 - 1; x >= 0; x--) if (px[j * w + from + x] === 11) { px[j * w + from + x] = 0; px[j * w + to + x] = 11; } };
@@ -741,11 +748,12 @@ group('limit', async ({ dos }) => {
   const read = (...l) => ataLines(l).map(x => x.join(' : ')).join(' | ');
   ok('picture: four ATA lines', read('?ATA register access : 104 ns', '?ATA command time : 11.9 us', '?ATA 16-bit data : 17.7 MB/s', '?ATA 32-bit data : NA') === 'ATA registers : 104 ns | ATA 16-bit data : 17.7 MB/s | ATA 32-bit data : not supported | ATA command : 11.9 us');
   ok('picture: the newer names', read('?ATA registers : 104 ns', '?ATA commands : 11.9 us', '?ATA 16-bit raw : 5486 KB/s', '?ATA 32-bit raw : 6565 KB/s') === read('?ATA register access : 104 ns', '?ATA command time : 11.9 us', '?ATA 16-bit data : 5486 KB/s', '?ATA 32-bit data : 6565 KB/s') && read('ATA registers : 104 ns', 'ATA 16-bit raw : NA') === 'ATA registers : 104 ns | ATA 16-bit data : not readable');
+  ok('picture: the newest names', read('?ATA registers : 104 ns', '?ATA commands : 11.9 us', '?Raw 16-bit PIO : 5486 KB/s', '?Raw 32-bit PIO : 6565 KB/s') === read('?ATA registers : 104 ns', '?ATA commands : 11.9 us', '?ATA 16-bit raw : 5486 KB/s', '?ATA 32-bit raw : 6565 KB/s') && read('Raw 16-bit PIO : NA', 'Raw 32-bit PIO : NA') === 'ATA 16-bit data : not readable | ATA 32-bit data : not supported');
   /* The report with the newer names gives the same result, and each keeps its own text */
-  { const swap = [['ATA 16-bit data ', 'ATA 16-bit raw  '], ['ATA 32-bit data ', 'ATA 32-bit raw  '], ['ATA command ', 'ATA commands']], newer = swap.reduce((t, [a, b]) => t.replace(a, b), raw), is = r => JSON.stringify(notes(r).drive);
+  for (const name of ['ATA # raw  ', 'Raw # PIO  ']) { const swap = [...['16-bit', '32-bit'].map(k => [`ATA ${k} data `, name.replace('#', k)]), ['ATA command ', 'ATA commands']], newer = swap.reduce((t, [a, b]) => t.replace(a, b), raw), is = r => JSON.stringify(notes(r).drive);
     ok('newer names: in the report', swap.every(([a, b]) => raw.includes(a) && newer.includes(b) && !newer.includes(a)));
     ok('newer names: the same result', JSON.stringify(parse(clean(newer), emulator)) === JSON.stringify(text) && is(text) === is(code), [is(text), is(code)]);
-    ok('newer names: shown', notes(text).drive.slice(0, 4).map(l => l[0]).join() === 'ATA registers,ATA 16-bit raw,ATA 32-bit raw,ATA commands', is(text));
+    ok('newer names: shown', notes(text).drive.slice(0, 4).map(l => l[0]).join() === 'ATA registers,Raw 16-bit PIO,Raw 32-bit PIO,ATA commands', is(text));
     ok('older names: the kept text stays as it was', /^ATA command : 11\.9 us$/m.test(clean(raw)) && /^ATA commands : 11\.9 us$/m.test(clean(newer)) && clean(clean(raw)) === clean(raw) && clean(clean(newer)) === clean(newer));
     ok('newer names: the drive\'s window', window_(parse(clean(newer), emulator)) === four); }
   ok('picture: not readable', read('ATA register access : 104 ns', 'ATA 16-bit data : NA') === 'ATA registers : 104 ns | ATA 16-bit data : not readable');

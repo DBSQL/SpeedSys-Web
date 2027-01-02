@@ -106,15 +106,15 @@ export const videoWrites = r => r.video ? [['13h', r.video.mode13h], ['X', r.vid
 
 /* The part "Additional Tests", as [label, value] */
 export function notes(r) {
-  const own = r.more, ofDrive = ([k]) => /^(ATA |Read 1|Random 4)/.test(k), emu = r.emulator ? [['Emulator', emulator(r.emulator)]] : [];
+  const own = r.more, ofDrive = ([k]) => /^(ATA |Raw |Read 1|Random 4)/.test(k), emu = r.emulator ? [['Emulator', emulator(r.emulator)]] : [];
   if (own) {   /* a text report has them itself, but the word on the emulator can be another by now */
-    /* A bus that was not found is left out. PIO 0 is the slowest there is; older reports have <PIO 0 */
-    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, (/^(VGA BIOS|SYS BIOS|Option ROM)$/.test(k) ? v.replace(/^([0-9A-F]{4}), ?([\d.]+KB)(?:, ?(\d+ns))?/, (_, ...p) => p.slice(0, 3).filter(Boolean).join(', ')) : v).replace('<PIO 0', '~PIO 0')]), at = all.findIndex(([k]) => k === 'Random access');
+    /* A bus that was not found is left out */
+    const all = own.filter(([k, v]) => k !== 'Emulator' && !(k === 'ISA bus clock' && !/MHz/.test(v))).map(([k, v]) => [k, (/^(VGA BIOS|SYS BIOS|Option ROM)$/.test(k) ? v.replace(/^([0-9A-F]{4}), ?([\d.]+KB)(?:, ?(\d+ns))?/, (_, ...p) => p.slice(0, 3).filter(Boolean).join(', ')) : v)]), at = all.findIndex(([k]) => k === 'Random access');
     all.splice(at < 0 ? all.findLastIndex(l => !ofDrive(l)) + 1 : at, 0, ...emu);
     return { system: all.filter(l => !ofDrive(l)), drive: all.filter(ofDrive) };
   }
   const c = r.cpu, b = r.mbCache, d = r.disk, a = d && d.ata, isa = r.isa;
-  const pio = p => has(p) ? `, ~PIO ${p}` : '', rom = o => `${o.segment}, ${o.kb}KB${has(o.ns) ? `, ${o.ns}ns` : ''}`;
+  const rom = o => `${o.segment}, ${o.kb}KB${has(o.ns) ? `, ${o.ns}ns` : ''}`;
   const row = (label, v) => v ? [[label, v]] : [];
   return {
     system: [
@@ -133,9 +133,9 @@ export function notes(r) {
       ...videoWrites(r).map(([mode, v]) => [`VGA mode ${mode}`, `${kbs(v)}, 32 bits`]),
     ],
     drive: [
-      ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns${pio(a.registerPio)}`),
-      ...row('ATA 16-bit raw', a && has(a.data16Ns) && `${a.data16Ns} ns${pio(a.dataPio)}, ${kbs(a.data16KBs)}`),
-      ...row('ATA 32-bit raw', a && has(a.data32Ns) && `${a.data32Ns} ns, ${kbs(a.data32KBs)}`),
+      ...row('ATA registers', a && has(a.registerNs) && `${a.registerNs} ns`),
+      ...row('Raw 16-bit PIO', a && has(a.data16Ns) && `${a.data16Ns} ns, ${kbs(a.data16KBs)}`),
+      ...row('Raw 32-bit PIO', a && has(a.data32Ns) && `${a.data32Ns} ns, ${kbs(a.data32KBs)}`),
       ...row('ATA commands', a && has(a.commandUs) && `${n(tenths(a.commandUs), 1)} us`),
       ...row(d && d.sequential ? `Read ${d.sequential.map(s => s.sectors).join('/')} sect.` : '', d && d.sequential && `${d.sequential.map(s => has(s.kbs) ? s.kbs : '-').join(' / ')} KB/s`),
       ...row('Random 4 KB reads', d && has(d.random4KPerSecond) && `${n(d.random4KPerSecond, 1)} per s, ${Math.floor(d.random4KPerSecond * 4)} KB/s`),

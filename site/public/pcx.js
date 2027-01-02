@@ -163,12 +163,12 @@ export function split(label, value) {
  * The window's frame is as near as a letter's dot and of the same colour, so there can be a ? before them.
  * They get the older names of the report, so that the same picture always gives the same text. parse() has the newer ones */
 export function ataLines(texts) {
-  const get = label => { for (const t of texts) { const m = /^\??(ATA [^:]*?) ?: ?(.*)$/.exec(t); if (m && m[1] === label) return m[2]; } return ''; };
+  const get = label => { for (const t of texts) { const m = /^\??((?:ATA|Raw) [^:]*?) ?: ?(.*)$/.exec(t); if (m && m[1] === label) return m[2]; } return ''; };
   const out = [], put = (k, v, ok) => { if (ok.test(v)) out.push([k, v]); };
   const data = (bits, v) => put(`ATA ${bits}-bit data`, v === 'NA' ? bits === 16 ? 'not readable' : 'not supported' : v, /^\d+(\.\d+)? [KM]B\/s$|^not /);
   const [ns, us] = (get('ATA register/command') || get('ATA register')).split(/ ?\/ ?/), two = get('ATA 16-bit/32-bit').replace(/^(\d+) ?\/ ?(\d+ KB\/s)$/, '$1 KB/s / $2').split(/ \/ /);
   put('ATA registers', get('ATA registers') || get('ATA register access') || ns, /^\d+ ns$/);
-  data(16, get('ATA 16-bit raw') || get('ATA 16-bit data') || (get('ATA data') === 'not readable' ? 'NA' : two[0])); data(32, get('ATA 32-bit raw') || get('ATA 32-bit data') || two[1] || '');
+  data(16, get('Raw 16-bit PIO') || get('ATA 16-bit raw') || get('ATA 16-bit data') || (get('ATA data') === 'not readable' ? 'NA' : two[0])); data(32, get('Raw 32-bit PIO') || get('ATA 32-bit raw') || get('ATA 32-bit data') || two[1] || '');
   put('ATA command', get('ATA commands') || get('ATA command time') || us || '', /^\d+\.\d+ us$/);
   return out;
 }

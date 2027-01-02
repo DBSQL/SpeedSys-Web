@@ -204,15 +204,16 @@ ${box(`Average${m.unit ? ` in ${m.unit}` : ''}${m.lower ? ', less is better' : '
 
 export const home = () => page(TITLE, `<h1>Results from SPEEDSYS</h1>
 <p>SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.</p>
-<p><a href="${PROGRAM.file}"><b>Download SPEEDSYS ${PROGRAM.version}</b></a> (SPEEDSYS.EXE, ${PROGRAM.kb} KB, ${PROGRAM.date})<br>
+<p><a href="${PROGRAM.file}"><b>Download SPEEDSYS ${PROGRAM.version}</b></a> (SPEEDSYS.EXE, ${PROGRAM.kb} KB)<br>
+Last updated ${PROGRAM.date}<br>
 ${NEEDS}<br>
 ${ABOUT.map(([text, href]) => `<a href="${href}">${text}</a>`).join(' | ')}</p>
+<form method="get" action="/search"><p>All results with a processor, chipset, drive or controller:<br>
+<input type="text" name="q" size="30" maxlength="200"> <input type="submit" value="Search"></p></form>
+<form method="get" action="/find"><p>All results sent under a name:<br>
+<input type="text" name="name" size="30" maxlength="30"> <input type="submit" value="Find"></p></form>
 <ul><li>With a phone: press Q in SPEEDSYS and scan the QR code. The phone needs JavaScript.
 </ul>
 <form method="post" action="/show" enctype="multipart/form-data"><p>With a text report of SPEEDSYS 4.78 or newer, for example SSTREP00.TXT:<br>
 <input type="file" name="report"> <input type="submit" value="Show the report"><br>
-Serial numbers, names and comments in it are not saved.</p></form>
-<form method="get" action="/search"><p>All results with a processor, chipset, drive or controller:<br>
-<input type="text" name="q" size="30" maxlength="200"> <input type="submit" value="Search"></p></form>
-<form method="get" action="/find"><p>All results sent under a name:<br>
-<input type="text" name="name" size="30" maxlength="30"> <input type="submit" value="Find"></p></form>`);
+Serial numbers, names and comments in it are not saved.</p></form>`);

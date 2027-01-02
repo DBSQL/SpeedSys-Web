@@ -291,13 +291,13 @@ function home() {
   main.replaceChildren(el('h1', {}, 'Results from SPEEDSYS'),
     el('p', {}, 'SPEEDSYS is a benchmark for old PCs. It tests the processor, memory, cache and drives under DOS.'),
     el('div', { className: 'two home' },
-      card('Download', 0, el('p', {}, el('a', { className: 'button', href: PROGRAM.file, download: '' }, `Download SPEEDSYS ${PROGRAM.version}`)), el('p', {}, `SPEEDSYS.EXE, ${PROGRAM.kb} KB, ${PROGRAM.date}. ${NEEDS}`),
+      card('Download', 0, el('p', {}, el('a', { className: 'button', href: PROGRAM.file, download: '' }, `Download SPEEDSYS ${PROGRAM.version}`)), el('p', {}, `SPEEDSYS.EXE, ${PROGRAM.kb} KB. ${NEEDS}`), el('p', {}, `Last updated ${PROGRAM.date}`),
         el('p', {}, ABOUT.map(([text, href], i) => [i ? ' | ' : '', el('a', { href, target: '_blank', rel: 'noopener' }, text)]))),
-      card('With a phone', 1, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
-      card('With a file', 3, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong),
-      card('Search', 4, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 200, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
+      card('Search', 1, el('form', { action: '/search' }, el('p', {}, el('label', { htmlFor: 'q' }, 'By processor, chipset, drive or controller:')), el('div', { className: 'ask' }, el('input', { id: 'q', name: 'q', maxLength: 200, spellcheck: false }), el('button', { type: 'submit' }, 'Search'))),
         el('p', {}, el('a', { href: '/search' }, 'View all results'))),
-      card('By name', 4, find)));
+      card('By name', 2, find),
+      card('With a phone', 3, el('p', {}, 'Press ', key('Q'), ' in SPEEDSYS and scan the QR code. Your phone shows the results. They are only saved if you press Submit.')),
+      card('With a file', 4, el('p', {}, el('label', { htmlFor: 'file' }, 'Choose a file that SPEEDSYS 4.78 or newer wrote: the text report (.TXT) or the picture of the screen (.PCX). The report has more values. You see it here first. Serial numbers, names and comments are not sent.')), file, wrong)));
 }
 
 function start() {
